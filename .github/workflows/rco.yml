@@ -1,4 +1,4 @@
-# Written by rco init (rco 0.1.7). Advisory: it fails only on
+# Written by rco init (rco 0.1.9). Advisory: it fails only on
 # exit 2 or 3 (usage or internal error), never on contract findings.
 name: rco
 
@@ -32,11 +32,7 @@ jobs:
             rco-${{ github.ref_name }}-
             rco-main-
       - name: Install rco
-        run: pip install "repo-context-optimizer==0.1.7"
-      - name: Install the rco tests pin outside the repo
-        run: >
-          pip install --target "$RUNNER_TEMP/rco-src"
-          "git+https://github.com/si4ai/repo-context-optimizer@3015473a29fe9582c6420e048ce75e5e7229743d"
+        run: pip install "repo-context-optimizer==0.1.9"
       - name: Contract report
         if: github.event_name == 'pull_request'
         env:
@@ -55,15 +51,28 @@ jobs:
             "$@" >> "$GITHUB_STEP_SUMMARY" || code=$?
             if [ "$code" -ge 2 ]; then worst=$code; fi
           }
-          run rco diff "$base" "$PR_HEAD"
-          run env PYTHONPATH="$RUNNER_TEMP/rco-src" python -m rco tests "$base" "$PR_HEAD"
-          if [ -d pins ]; then run rco drift pins --at "$PR_HEAD"; fi
-          # cross-PR notice: other open PRs into the same base that use a
-          # contract this PR changes. It writes its own summary section.
-          code=0
-          python -m rco.notice_report || code=$?
-          if [ "$code" -ge 2 ]; then worst=$code; fi
+          run rco diff "$base" "$PR_HEAD" --format markdown
+          run rco tests "$base" "$PR_HEAD" --format markdown
+          # the other open PRs into the same base, fetched as pr/N: text
+          # conflicts onto the base and the contracts of this PR they use.
+          # A failed listing or fetch is exit 3, never a quiet miss.
+          pick='.[] | select(.base.ref == env.PR_BASE_REF) | .number'
+          pulls=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" --jq "$pick") || {
+            echo "rco: listing open PRs failed" >&2; exit 3; }
+          refs=""
+          for n in $pulls; do
+            [ "$n" = "$PR_NUMBER" ] && continue
+            git fetch -q --no-tags origin "+refs/pull/$n/head:refs/remotes/pr/$n" || {
+              echo "rco: fetching PR $n failed" >&2; exit 3; }
+            refs="$refs pr/$n"
+          done
+          if [ -n "$refs" ]; then
+            # shellcheck disable=SC2086 # one ref per word
+            run rco merge-check $refs --onto "$PR_BASE" --base "$base" --head "$PR_HEAD" --format markdown
+          else
+            echo "no other open PRs into $PR_BASE_REF: no merge-check." >> "$GITHUB_STEP_SUMMARY"
+          fi
           exit "$worst"
       - name: Update the store
         if: github.event_name == 'push'
-        run: rco update --name "${{ github.ref_name }}"
+        run: rco map --preload --name "${{ github.ref_name }}"
