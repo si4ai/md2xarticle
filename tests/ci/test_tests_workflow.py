@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 from test_readme_sync import split_jobs  # noqa: E402
 
 WORKFLOWS = ROOT / ".github" / "workflows"
-RCO_PIN = "3015473a29fe9582c6420e048ce75e5e7229743d"
+RCO_PIN = "64d3594796a3c436b5a9a52b9379e162e8dc2bbb"
 REQUIRED = ("pytest", "package", "actionlint", "offline")
 
 
@@ -31,13 +31,12 @@ def test_rco_pin_is_installed_outside_the_repo():
         text = _text(name)
         assert "path: .rco-src" not in text
         assert "PYTHONPATH: .rco-src" not in text
-        assert RCO_PIN in text
-        outside = (
-            "runner.temp" in text
-            or "RUNNER_TEMP" in text
-            or f"git+https://github.com/si4ai/repo-context-optimizer@{RCO_PIN}" in text
-        )
-        assert outside, f"{name} must install or check out rco outside the repo"
+        assert "0.1.9" in text
+    tests = _text("tests.yml")
+    assert RCO_PIN in tests
+    assert "RUNNER_TEMP" in tests
+    rco = _text("rco.yml")
+    assert 'pip install "repo-context-optimizer==0.1.9"' in rco
 
 
 def test_anything_rco_maps_to_tests_turns_pytest_on():

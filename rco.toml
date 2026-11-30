@@ -5,7 +5,7 @@
 # [store]
 # path = ".rco/rco.db"          # sqlite, relative to the working tree top
 
-# [affected]
+# [tests]
 # ignore = ["docs/**"]          # changed paths no test reads
 
 # Modules (read from git at each commit). The first matching rule wins;

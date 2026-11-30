@@ -537,7 +537,7 @@ Decided:
   - Exit 1 for a failed diagram, privacy findings, or a heading fallback. A heading fallback prints a warning and `try:   md2xarticle ARTICLE.md --heading-map flat`. A failed diagram keeps the retry line from the [Output contract](#output-contract): `md2xarticle diagrams ARTICLE.md --only N --verbose`. Usage and internal errors name the full conversion in their `try:` line.
   - `--json` has the README keys plus `outline`, `failed`, and `notes`; see the sample under [Planned commands](#planned-commands). The text summary counts the cover in its image total and cuts a long `anchor_text` to 48 characters.
   - `--open` opens the output folder through `Platform.open_result` after writing.
-- **Contract reports (rco).** `.github/workflows/rco.yml`, written by `rco init` from repo-context-optimizer 0.1.7 (the workflow pins that version), adds one report-only `rco` job (Ubuntu, Python 3.12). On a pull request its job summary shows `rco diff`, `rco affected`, `rco drift pins` and the cross-PR notice; on a push to `main` it runs `rco update`. It is not a required check and nothing runs at pre-commit. `pins/core.json` (`model`, `theme`, `errors`, the package root) and `pins/interfaces.json` (the five base classes, `pipeline`, `factory`) pin the most-imported public contracts; a drift is a report, and a change made on purpose re-pins with `rco pin --for FILES --format json --out pins/NAME.json`. `rco.toml` keeps every default.
+- **Contract reports (rco).** `.github/workflows/rco.yml`, written by `rco init` from repo-context-optimizer 0.1.9 (the workflow pins that version), adds one report-only `rco` job (Ubuntu, Python 3.12). On a pull request its job summary shows `rco diff`, `rco tests` and `rco merge-check`; on a push to `main` it runs `rco map --preload`. It is not a required check and nothing runs at pre-commit. `rco.toml` keeps every default.
 
 Proposed in this draft but not yet approved by the owner. Confirm or cut each one:
 
@@ -555,7 +555,7 @@ Proposed in this draft but not yet approved by the owner. Confirm or cut each on
 - **Do not re-run flaky tests until they pass. Fix them.** A flaky image diff usually means a nondeterministic renderer, font, or Pillow setting.
 - **Keep the interfaces honest.** A new subclass passes its base class's contract suite. `Pipeline` never imports a concrete class.
 - **Hygiene first.** Run the hygiene check before every push. Synthetic fixtures only. Once per checkout, turn on the repo hooks with `git config core.hooksPath .githooks`. `pre-commit` runs `tools/hygiene.py --staged` on staged blobs.
-- **Contracts before code.** Install the repo-context-optimizer version that `.github/workflows/rco.yml` pins, in a separate environment on the Python version that workflow uses (rco needs a newer Python than this package's floor). Then run `rco pack --for FILES` before editing those files and `rco diff $(git merge-base origin/main HEAD) HEAD` before pushing. Both are advisory.
+- **Contracts before code.** Install the repo-context-optimizer version that `.github/workflows/rco.yml` pins, in a separate environment on the Python version that workflow uses (rco needs a newer Python than this package's floor). Then run `rco map --for FILES` before editing those files and `rco diff $(git merge-base origin/main HEAD) HEAD` before pushing. Both are advisory.
 - **No network at run time.** If a feature needs the network, it is out of scope or opt-in by name, and the owner decides.
 
 ## Prior art
