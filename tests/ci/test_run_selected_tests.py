@@ -150,3 +150,20 @@ def test_chosen_full_suite_is_not_a_silent_or_fallback_summary(tmp_path):
     assert "## Fallback" not in body
     assert "fallback: yes" not in body
     assert "rco tests selected every test" in body
+
+
+
+def test_real_github_step_summary_is_left_untouched(tmp_path, outer_github_step_summary):
+    """run() must not append fixture blocks to the outer CI summary file."""
+    assert "GITHUB_STEP_SUMMARY" not in os.environ
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_ok.py").write_text(
+        "def test_ok():\n    assert True\n", encoding="utf-8"
+    )
+
+    def loader(_base, _head, _repo):
+        return None, "rco tests failed (boom); running every test"
+
+    rc = run("aa", "bb", tmp_path, ["-q"], loader=loader)
+    assert rc == 0
+    assert outer_github_step_summary.read_text(encoding="utf-8") == "OUTER\n"
