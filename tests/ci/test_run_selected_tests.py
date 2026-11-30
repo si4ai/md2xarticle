@@ -12,7 +12,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from ci.run_selected_tests import decide, run  # noqa: E402
+from ci.run_selected_tests import decide, is_fallback, run, write_summary  # noqa: E402
 
 
 def test_docs_only_runs_nothing():
@@ -111,3 +111,42 @@ def test_loader_error_falls_back_and_runs_pytest(tmp_path):
 
     rc = run("aa", "bb", tmp_path, ["-q"], loader=loader)
     assert rc == 0
+
+
+def test_is_fallback_only_when_rco_did_not_choose_all():
+    assert is_fallback("all", "rco tests failed (boom); running every test")
+    assert is_fallback("all", "no commit range for this event; running every test")
+    assert not is_fallback("all", "rco tests selected every test")
+    assert not is_fallback("tests", "rco tests selected 3 test file(s)")
+    assert not is_fallback("none", "rco tests selected no tests (docs or ignored changes)")
+
+
+def test_loader_error_writes_a_fallback_heading_to_the_summary(tmp_path, monkeypatch):
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_ok.py").write_text("def test_ok():\n    assert True\n", encoding="utf-8")
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+
+    def loader(_base, _head, _repo):
+        return None, "rco tests failed (not a commit: abc); running every test"
+
+    rc = run("aa", "bb", tmp_path, ["-q"], loader=loader)
+    assert rc == 0
+    body = summary.read_text(encoding="utf-8")
+    assert "## Fallback" in body
+    assert "fallback: yes" in body
+    assert "rco tests failed (not a commit: abc); running every test" in body
+
+
+def test_chosen_full_suite_is_not_a_silent_or_fallback_summary(tmp_path):
+    summary = tmp_path / "summary.md"
+    write_summary(
+        "all",
+        [],
+        "rco tests selected every test; pyproject.toml: test config or infra, so every test may see it",
+        str(summary),
+    )
+    body = summary.read_text(encoding="utf-8")
+    assert "## Fallback" not in body
+    assert "fallback: yes" not in body
+    assert "rco tests selected every test" in body

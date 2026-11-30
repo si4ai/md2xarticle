@@ -74,3 +74,44 @@ def test_merge_group_uses_base_sha():
     text = _text("tests.yml")
     assert "github.event.merge_group.base.sha" not in text
     assert "github.event.merge_group.base_sha" in text
+
+
+def _repo_checkouts(job: str) -> list[str]:
+    """Raw blocks for actions/checkout of this repo (no repository: key)."""
+    blocks: list[str] = []
+    current: list[str] | None = None
+    for ln in job.splitlines():
+        stripped = ln.strip()
+        if "uses: actions/checkout@" in stripped:
+            if current is not None:
+                blocks.append("\n".join(current))
+            current = [ln]
+            continue
+        if current is not None:
+            # next step or job key at the same indent as the uses list item
+            if stripped.startswith("- ") and "uses: actions/checkout@" not in stripped:
+                blocks.append("\n".join(current))
+                current = None
+            else:
+                current.append(ln)
+    if current is not None:
+        blocks.append("\n".join(current))
+    return [b for b in blocks if "repository:" not in b]
+
+
+def test_checkouts_that_feed_rco_tests_fetch_full_history():
+    """A shallow clone has no base SHA, so rco tests errors and every PR
+    falls back to the full suite."""
+    jobs = {
+        "tests.yml pytest": _job_text(_jobs("tests.yml"), "pytest"),
+        "rco.yml rco": _job_text(_jobs("rco.yml"), "rco"),
+    }
+    found = 0
+    for name, job in jobs.items():
+        assert "run_selected_tests.py" in job or "rco tests" in job, name
+        checkouts = _repo_checkouts(job)
+        assert checkouts, f"{name} has no checkout of this repo"
+        for block in checkouts:
+            assert "fetch-depth: 0" in block, f"{name} checkout is shallow:\n{block}"
+            found += 1
+    assert found >= 2

@@ -87,8 +87,18 @@ def load_report(base: str, head: str, repo: Path) -> tuple[dict | None, str]:
     return data, ""
 
 
+def is_fallback(mode: str, reason: str) -> bool:
+    """True when the full suite runs because rco did not choose it."""
+    return mode == "all" and not reason.startswith("rco tests selected every test")
+
+
 def write_summary(mode: str, tests: list[str], reason: str, dest: str) -> None:
-    lines = ["# pytest selection", "", reason, "", "mode: `%s`" % mode, ""]
+    lines = ["# pytest selection", ""]
+    if is_fallback(mode, reason):
+        lines += ["## Fallback", "", reason, "", "fallback: yes", ""]
+    else:
+        lines += [reason, ""]
+    lines += ["mode: `%s`" % mode, ""]
     if mode == "tests":
         lines += ["## Selected tests", ""]
         lines += ["- `%s`" % t for t in tests] or ["- none"]
