@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 from test_readme_sync import split_jobs  # noqa: E402
 
 WORKFLOWS = ROOT / ".github" / "workflows"
-RCO_PIN = "v0.1.9"
+RCO_PIN = "64d3594796a3c436b5a9a52b9379e162e8dc2bbb"
 REQUIRED = ("pytest", "package", "actionlint", "offline")
 
 
