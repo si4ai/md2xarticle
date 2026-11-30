@@ -1,6 +1,7 @@
 # Path map for tests.yml. A file that matches no rule runs no
-# path-selected job and does not fail for being unlisted (docs,
-# README, LICENSE, changelog).
+# path-selected package, actionlint, or offline job, and does not
+# fail for being unlisted (docs, LICENSE, changelog). The pytest
+# job always starts; rco tests chooses the subset (or none).
 #
 # Schema:
 #   [[rule]]
