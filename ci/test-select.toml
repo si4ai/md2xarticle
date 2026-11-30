@@ -1,0 +1,46 @@
+# Path map for tests.yml. A file that matches no rule runs no
+# path-selected job and does not fail for being unlisted (docs,
+# README, LICENSE, changelog).
+#
+# Schema:
+#   [[rule]]
+#   paths = ["repo-relative glob", ...]
+#   jobs  = ["job", ...]
+
+[[rule]]
+paths = [
+  "src/**",
+  "tests/**",
+  "pyproject.toml",
+  "rco.toml",
+  "pins/**",
+  "ci/**",
+  ".github/workflows/tests.yml",
+  ".github/workflows/ci_gate.yml",
+]
+jobs = ["pytest"]
+
+[[rule]]
+paths = [
+  "src/**",
+  "pyproject.toml",
+  "LICENSE",
+  "tests/dist_check.py",
+]
+jobs = ["package"]
+
+[[rule]]
+paths = [
+  ".github/workflows/**",
+]
+jobs = ["actionlint"]
+
+[[rule]]
+paths = [
+  "src/**",
+  "tests/offline_run.py",
+  "tests/helpers.py",
+  "tests/conftest.py",
+  "pyproject.toml",
+]
+jobs = ["offline"]

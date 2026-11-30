@@ -33,6 +33,12 @@ jobs:
             rco-main-
       - name: Install rco
         run: pip install "repo-context-optimizer==0.1.7"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: si4ai/repo-context-optimizer
+          ref: 3015473a29fe9582c6420e048ce75e5e7229743d
+          path: .rco-src
+          persist-credentials: false
       - name: Contract report
         if: github.event_name == 'pull_request'
         env:
@@ -52,7 +58,7 @@ jobs:
             if [ "$code" -ge 2 ]; then worst=$code; fi
           }
           run rco diff "$base" "$PR_HEAD"
-          run rco affected "$base" "$PR_HEAD"
+          run env PYTHONPATH=.rco-src/src python -m rco tests "$base" "$PR_HEAD"
           if [ -d pins ]; then run rco drift pins --at "$PR_HEAD"; fi
           # cross-PR notice: other open PRs into the same base that use a
           # contract this PR changes. It writes its own summary section.

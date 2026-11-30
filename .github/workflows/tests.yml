@@ -6,6 +6,7 @@ name: Tests
     branches:
       - main
   merge_group:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -15,8 +16,36 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      pytest: ${{ steps.select.outputs.pytest }}
+      package: ${{ steps.select.outputs.package }}
+      actionlint: ${{ steps.select.outputs.actionlint }}
+      offline: ${{ steps.select.outputs.offline }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          MQ_HEAD: ${{ github.event.merge_group.head_sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: python3 ci/test_select.py --from-env
+
   pytest:
+    # The job always starts so required matrix names report. Heavy
+    # steps run only when the path map selects pytest.
     name: pytest (${{ matrix.os }}, ${{ matrix.python }})
+    needs: select
+    if: always() && !cancelled() && needs.select.result == 'success'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -24,6 +53,163 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         # 3.10 is out: Pillow 13.0.0 has no wheels for it.
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - if: needs.select.outputs.pytest != 'true'
+        run: echo "path map selected no pytest"
+      - if: needs.select.outputs.pytest == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: needs.select.outputs.pytest == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        if: needs.select.outputs.pytest == 'true'
+        run: python -m pip install --only-binary mermaidx,novasvg,quickjs-ng,Pillow -e ".[test]"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: needs.select.outputs.pytest == 'true'
+        with:
+          # rco tests ships in 0.1.9, not yet on PyPI. Pin the #179 land
+          # on release/0.1.9 until the wheel is published.
+          repository: si4ai/repo-context-optimizer
+          ref: 3015473a29fe9582c6420e048ce75e5e7229743d
+          path: .rco-src
+          persist-credentials: false
+      - name: Run the tests rco tests selects
+        if: needs.select.outputs.pytest == 'true'
+        env:
+          PYTHONPATH: .rco-src/src
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          MQ_BASE: ${{ github.event.merge_group.base.sha }}
+          MQ_HEAD: ${{ github.event.merge_group.head_sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: python ci/run_selected_tests.py --from-env -- -q
+
+  package:
+    # Build once per OS on the oldest supported Python: the pytest matrix
+    # already covers every version, and 3.11 is the floor most likely to break.
+    # The job always starts so required names report.
+    name: package (${{ matrix.os }}, 3.11)
+    needs: select
+    if: always() && !cancelled() && needs.select.result == 'success'
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - if: needs.select.outputs.package != 'true'
+        run: echo "path map selected no package"
+      - if: needs.select.outputs.package == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: needs.select.outputs.package == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Build wheel and sdist
+        if: needs.select.outputs.package == 'true'
+        run: |
+          python -m pip install build==1.6.1 twine==7.0.0
+          python -m build -o dist .
+      - name: Check package metadata (twine, strict)
+        if: needs.select.outputs.package == 'true'
+        run: python -m twine check --strict dist/*
+      - name: Check, scan, install, and convert each artifact
+        if: needs.select.outputs.package == 'true'
+        run: python tests/dist_check.py dist
+
+  actionlint:
+    name: actionlint
+    needs: select
+    if: always() && !cancelled() && needs.select.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      ACTIONLINT_VERSION: "1.7.12"
+      ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+    steps:
+      - if: needs.select.outputs.actionlint != 'true'
+        run: echo "path map selected no actionlint"
+      - if: needs.select.outputs.actionlint == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install actionlint (pinned version and checksum)
+        if: needs.select.outputs.actionlint == 'true'
+        run: |
+          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL -o "$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}"
+          echo "${ACTIONLINT_SHA256}  ${archive}" | sha256sum -c -
+          tar -xzf "$archive" actionlint
+      - name: Lint workflows
+        if: needs.select.outputs.actionlint == 'true'
+        run: ./actionlint -color
+
+  offline:
+    # The conversion with networking cut by the kernel, not by a Python patch:
+    # catches native code or subprocesses that a socket monkeypatch can't see.
+    name: offline (ubuntu-latest, 3.11)
+    needs: select
+    if: always() && !cancelled() && needs.select.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - if: needs.select.outputs.offline != 'true'
+        run: echo "path map selected no offline"
+      - if: needs.select.outputs.offline == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: needs.select.outputs.offline == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install (network allowed here)
+        if: needs.select.outputs.offline == 'true'
+        run: python -m pip install --only-binary mermaidx,novasvg,quickjs-ng,Pillow .
+      - name: Control - the probes reach the network outside the namespace
+        if: needs.select.outputs.offline == 'true'
+        run: python tests/offline_run.py online-control
+      - name: Allow unprivileged user namespaces
+        # Ubuntu 24.04 runners restrict them through AppArmor by default.
+        if: needs.select.outputs.offline == 'true'
+        run: |
+          if ! unshare -rn true 2>/dev/null; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          unshare -rn true
+      - name: Prove no network, then convert, inside unshare -rn
+        if: needs.select.outputs.offline == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/offline"
+          unshare -rn python tests/offline_run.py offline-convert "$RUNNER_TEMP/offline/out"
+
+  # Full suite once per fold of a release branch into main, or on
+  # workflow_dispatch. Card pull requests use the selected pytest job.
+  pytest_full:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' &&
+       github.base_ref == 'main' &&
+       startsWith(github.head_ref, 'release/'))
+    name: pytest_full (${{ matrix.os }}, ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
         python: ["3.11", "3.12", "3.13"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,81 +222,3 @@ jobs:
         run: python -m pip install --only-binary mermaidx,novasvg,quickjs-ng,Pillow -e ".[test]"
       - name: Test
         run: python -m pytest -q
-
-  package:
-    # Build once per OS on the oldest supported Python: the pytest matrix
-    # already covers every version, and 3.11 is the floor most likely to break.
-    name: package (${{ matrix.os }}, 3.11)
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.11"
-      - name: Build wheel and sdist
-        run: |
-          python -m pip install build==1.6.1 twine==7.0.0
-          python -m build -o dist .
-      - name: Check package metadata (twine, strict)
-        run: python -m twine check --strict dist/*
-      - name: Check, scan, install, and convert each artifact
-        run: python tests/dist_check.py dist
-
-  actionlint:
-    name: actionlint
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    env:
-      ACTIONLINT_VERSION: "1.7.12"
-      ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Install actionlint (pinned version and checksum)
-        run: |
-          archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
-          curl -fsSL -o "$archive" "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${archive}"
-          echo "${ACTIONLINT_SHA256}  ${archive}" | sha256sum -c -
-          tar -xzf "$archive" actionlint
-      - name: Lint workflows
-        run: ./actionlint -color
-
-  offline:
-    # The conversion with networking cut by the kernel, not by a Python patch:
-    # catches native code or subprocesses that a socket monkeypatch can't see.
-    name: offline (ubuntu-latest, 3.11)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.11"
-      - name: Install (network allowed here)
-        run: python -m pip install --only-binary mermaidx,novasvg,quickjs-ng,Pillow .
-      - name: Control - the probes reach the network outside the namespace
-        run: python tests/offline_run.py online-control
-      - name: Allow unprivileged user namespaces
-        # Ubuntu 24.04 runners restrict them through AppArmor by default.
-        run: |
-          if ! unshare -rn true 2>/dev/null; then
-            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          fi
-          unshare -rn true
-      - name: Prove no network, then convert, inside unshare -rn
-        run: |
-          mkdir -p "$RUNNER_TEMP/offline"
-          unshare -rn python tests/offline_run.py offline-convert "$RUNNER_TEMP/offline/out"
