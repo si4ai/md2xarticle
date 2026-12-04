@@ -562,6 +562,10 @@ Proposed in this draft but not yet approved by the owner. Confirm or cut each on
 
 Browser tools and editor extensions already convert Markdown for X Articles, and some agent skills drive the X editor through a browser. md2xarticle differs in being a local, pip-installable CLI with no browser, Node, or network, real Mermaid rendering, and a manifest so bots can finish the job.
 
+## Feedback
+
+Found a bug or want a feature? Open an issue at [GitHub Issues](https://github.com/si4ai/md2xarticle/issues).
+
 ## License
 
 MIT, under the si4ai organization. See [LICENSE](LICENSE).
