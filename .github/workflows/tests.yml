@@ -44,6 +44,8 @@ jobs:
     # The job always starts so required matrix names report, and so
     # rco tests can choose the subset (including paths the path map
     # does not list). If select failed, the job fails rather than skip.
+    # Linux and macOS run on every event. Windows is a separate job
+    # (pytest_windows) that runs only on merges into main.
     name: pytest (${{ matrix.os }}, ${{ matrix.python }})
     needs: select
     if: always() && !cancelled()
@@ -52,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest]
         # 3.10 is out: Pillow 13.0.0 has no wheels for it.
         python: ["3.11", "3.12", "3.13"]
     steps:
@@ -96,7 +98,8 @@ jobs:
   package:
     # Build once per OS on the oldest supported Python: the pytest matrix
     # already covers every version, and 3.11 is the floor most likely to break.
-    # The job always starts so required names report.
+    # The job always starts so required names report. Windows is a
+    # separate job (package_windows) that runs only on merges into main.
     name: package (${{ matrix.os }}, 3.11)
     needs: select
     if: always() && !cancelled()
@@ -108,7 +111,103 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - name: Fail when select failed
+        if: needs.select.result != 'success'
+        run: |
+          echo "select did not succeed: ${{ needs.select.result }}"
+          exit 1
+      - if: needs.select.outputs.package != 'true'
+        run: echo "path map selected no package"
+      - if: needs.select.outputs.package == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: needs.select.outputs.package == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Build wheel and sdist
+        if: needs.select.outputs.package == 'true'
+        run: |
+          python -m pip install build==1.6.1 twine==7.0.0
+          python -m build -o dist .
+      - name: Check package metadata (twine, strict)
+        if: needs.select.outputs.package == 'true'
+        run: python -m twine check --strict dist/*
+      - name: Check, scan, install, and convert each artifact
+        if: needs.select.outputs.package == 'true'
+        run: python tests/dist_check.py dist
+
+  # Windows runs only when the PR or merge_group base is main, or on a
+  # push to main. A Windows failure blocks that merge. Card PRs and
+  # queue runs into release/** skip these jobs. Linux catches
+  # functionality; Windows catches platform issues only.
+  # The job names match the main ruleset required checks.
+  pytest_windows:
+    name: pytest (windows-latest, ${{ matrix.python }})
+    needs: select
+    if: >-
+      always() && !cancelled() &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.base_ref == 'main') ||
+      (github.event_name == 'merge_group' &&
+      github.event.merge_group.base_ref == 'refs/heads/main'))
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - name: Fail when select failed
+        if: needs.select.result != 'success'
+        run: |
+          echo "select did not succeed: ${{ needs.select.result }}"
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: python -m pip install --only-binary mermaidx,novasvg,quickjs-ng,Pillow -e ".[test]"
+      - name: Fetch the rco tests pin outside the repo
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="${RUNNER_TEMP}/rco-src"
+          git clone --filter=blob:none --quiet https://github.com/si4ai/repo-context-optimizer.git "$dest"
+          git -C "$dest" -c advice.detachedHead=false checkout --quiet 664ff83a7cc87135d8695faff9dde8aa8ca8aadb  # v0.2.1
+      - name: Run the tests rco tests selects
+        env:
+          PYTHONPATH: ${{ runner.temp }}/rco-src/src
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          MQ_HEAD: ${{ github.event.merge_group.head_sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: python ci/run_selected_tests.py --from-env -- -q
+
+  package_windows:
+    name: package (windows-latest, 3.11)
+    needs: select
+    if: >-
+      always() && !cancelled() &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.base_ref == 'main') ||
+      (github.event_name == 'merge_group' &&
+      github.event.merge_group.base_ref == 'refs/heads/main'))
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 20
     steps:
       - name: Fail when select failed
         if: needs.select.result != 'success'
