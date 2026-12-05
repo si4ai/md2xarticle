@@ -44,9 +44,19 @@ jobs:
     # The job always starts so required matrix names report, and so
     # rco tests can choose the subset (including paths the path map
     # does not list). If select failed, the job fails rather than skip.
+    # Windows runs only when the PR or merge_group base is main (or on
+    # a push to main). A Windows failure blocks that merge. Card PRs
+    # and queue runs into release/** skip Windows. Linux catches
+    # functionality; Windows catches platform issues only.
     name: pytest (${{ matrix.os }}, ${{ matrix.python }})
     needs: select
-    if: always() && !cancelled()
+    if: >-
+      always() && !cancelled() &&
+      (matrix.os != 'windows-latest' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.base_ref == 'main') ||
+      (github.event_name == 'merge_group' &&
+      github.event.merge_group.base_ref == 'refs/heads/main'))
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
@@ -96,10 +106,17 @@ jobs:
   package:
     # Build once per OS on the oldest supported Python: the pytest matrix
     # already covers every version, and 3.11 is the floor most likely to break.
-    # The job always starts so required names report.
+    # The job always starts so required names report. Windows follows the
+    # same main-only rule as the pytest matrix.
     name: package (${{ matrix.os }}, 3.11)
     needs: select
-    if: always() && !cancelled()
+    if: >-
+      always() && !cancelled() &&
+      (matrix.os != 'windows-latest' ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' && github.base_ref == 'main') ||
+      (github.event_name == 'merge_group' &&
+      github.event.merge_group.base_ref == 'refs/heads/main'))
     runs-on: ${{ matrix.os }}
     defaults:
       run:

@@ -114,3 +114,14 @@ def test_checkouts_that_feed_rco_tests_fetch_full_history():
             assert "fetch-depth: 0" in block, f"{name} checkout is shallow:\n{block}"
             found += 1
     assert found >= 2
+
+
+def test_windows_jobs_run_only_when_base_is_main():
+    """Windows is a block on merges into main, and is skipped on release/**."""
+    for name in ("pytest", "package"):
+        job = _job_text(_jobs("tests.yml"), name)
+        assert "windows-latest" in job
+        assert "github.base_ref == 'main'" in job
+        assert "github.event.merge_group.base_ref == 'refs/heads/main'" in job
+        assert "matrix.os != 'windows-latest'" in job
+
