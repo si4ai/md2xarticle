@@ -10,7 +10,7 @@ from test_readme_sync import split_jobs  # noqa: E402
 
 WORKFLOWS = ROOT / ".github" / "workflows"
 RCO_PIN = "664ff83a7cc87135d8695faff9dde8aa8ca8aadb"
-REQUIRED = ("pytest", "package", "actionlint", "offline")
+REQUIRED = ("pytest", "package", "pytest_windows", "package_windows", "actionlint", "offline")
 
 
 def _jobs(name: str) -> dict[str, list[str]]:
@@ -103,6 +103,7 @@ def test_checkouts_that_feed_rco_tests_fetch_full_history():
     falls back to the full suite."""
     jobs = {
         "tests.yml pytest": _job_text(_jobs("tests.yml"), "pytest"),
+        "tests.yml pytest_windows": _job_text(_jobs("tests.yml"), "pytest_windows"),
         "rco.yml rco": _job_text(_jobs("rco.yml"), "rco"),
     }
     found = 0
@@ -118,10 +119,18 @@ def test_checkouts_that_feed_rco_tests_fetch_full_history():
 
 def test_windows_jobs_run_only_when_base_is_main():
     """Windows is a block on merges into main, and is skipped on release/**."""
-    for name in ("pytest", "package"):
+    linux = _job_text(_jobs("tests.yml"), "pytest")
+    assert "windows-latest" not in linux
+    assert "ubuntu-latest" in linux
+    pkg = _job_text(_jobs("tests.yml"), "package")
+    assert "windows-latest" not in pkg
+    for name, title in (
+        ("pytest_windows", "pytest (windows-latest"),
+        ("package_windows", "package (windows-latest, 3.11)"),
+    ):
         job = _job_text(_jobs("tests.yml"), name)
-        assert "windows-latest" in job
+        assert title in job
         assert "github.base_ref == 'main'" in job
         assert "github.event.merge_group.base_ref == 'refs/heads/main'" in job
-        assert "matrix.os != 'windows-latest'" in job
+        assert "runs-on: windows-latest" in job
 
