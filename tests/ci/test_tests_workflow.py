@@ -1,7 +1,8 @@
-"""Contracts for tests.yml and rco.yml CI wiring."""
+"""Contracts for the ci.yml wiring: tests, rco and the plan-driven jobs."""
 
 from pathlib import Path
 import sys
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
@@ -21,22 +22,23 @@ def _text(name: str) -> str:
     return (WORKFLOWS / name).read_text(encoding="utf-8")
 
 
+def _text_at(rel: str) -> str:
+    return (ROOT / rel).read_text(encoding="utf-8")
+
+
 def _job_text(jobs: dict[str, list[str]], name: str) -> str:
     return "\n".join(jobs[name])
 
 
 def test_rco_pin_is_installed_outside_the_repo():
     """A checkout at .rco-src makes test_hygiene::test_repo_is_clean fail."""
-    for name in ("tests.yml", "rco.yml"):
-        text = _text(name)
-        assert "path: .rco-src" not in text
-        assert "PYTHONPATH: .rco-src" not in text
-        assert "0.2.2" in text
-    tests = _text("tests.yml")
-    assert RCO_PIN in tests
-    assert "RUNNER_TEMP" in tests
-    rco = _text("rco.yml")
-    assert 'pip install "repo-context-optimizer==0.2.2"' in rco
+    text = _text("ci.yml")
+    assert "path: .rco-src" not in text
+    assert "PYTHONPATH: .rco-src" not in text
+    assert "0.2.2" in text
+    assert RCO_PIN in text
+    assert "RUNNER_TEMP" in text
+    assert 'pip install "repo-context-optimizer==0.2.2"' in text
 
 
 def test_anything_rco_maps_to_tests_turns_pytest_on():
@@ -45,21 +47,22 @@ def test_anything_rco_maps_to_tests_turns_pytest_on():
     The path map must not skip the pytest job for those paths: the job
     always runs run_selected_tests.py and lets rco tests choose.
     """
-    job = _job_text(_jobs("tests.yml"), "pytest")
+    job = _job_text(_jobs("ci.yml"), "pytest")
     assert "run_selected_tests.py" in job
     assert "needs.select.outputs.pytest" not in job
 
 
 def test_pytest_full_runs_on_push_to_main():
-    job = _job_text(_jobs("tests.yml"), "pytest_full")
-    assert "github.event_name == 'push'" in job
-    assert "refs/heads/main" in job
+    job = _job_text(_jobs("ci.yml"), "pytest_full")
+    assert "'pytest_full'" in job and "needs.select.outputs.plan" in job
+    gate = tomllib.loads(_text_at("ci/gate.toml"))
+    assert "pytest_full" in gate["event_jobs"]["push"]
 
 
 def test_required_jobs_fail_when_select_fails():
     """A skipped required check counts as passing, so these jobs must run
     and fail when select itself failed."""
-    jobs = _jobs("tests.yml")
+    jobs = _jobs("ci.yml")
     for name in REQUIRED:
         job = _job_text(jobs, name)
         # The job starts even if select failed.
@@ -70,7 +73,7 @@ def test_required_jobs_fail_when_select_fails():
 
 
 def test_merge_group_uses_base_sha():
-    text = _text("tests.yml")
+    text = _text("ci.yml")
     assert "github.event.merge_group.base.sha" not in text
     assert "github.event.merge_group.base_sha" in text
 
@@ -102,9 +105,9 @@ def test_checkouts_that_feed_rco_tests_fetch_full_history():
     """A shallow clone has no base SHA, so rco tests errors and every PR
     falls back to the full suite."""
     jobs = {
-        "tests.yml pytest": _job_text(_jobs("tests.yml"), "pytest"),
-        "tests.yml pytest_windows": _job_text(_jobs("tests.yml"), "pytest_windows"),
-        "rco.yml rco": _job_text(_jobs("rco.yml"), "rco"),
+        "ci.yml pytest": _job_text(_jobs("ci.yml"), "pytest"),
+        "ci.yml pytest_windows": _job_text(_jobs("ci.yml"), "pytest_windows"),
+        "ci.yml rco": _job_text(_jobs("ci.yml"), "rco"),
     }
     found = 0
     for name, job in jobs.items():
@@ -119,18 +122,17 @@ def test_checkouts_that_feed_rco_tests_fetch_full_history():
 
 def test_windows_jobs_run_only_when_base_is_main():
     """Windows is a block on merges into main, and is skipped on release/**."""
-    linux = _job_text(_jobs("tests.yml"), "pytest")
+    linux = _job_text(_jobs("ci.yml"), "pytest")
     assert "windows-latest" not in linux
     assert "ubuntu-latest" in linux
-    pkg = _job_text(_jobs("tests.yml"), "package")
+    pkg = _job_text(_jobs("ci.yml"), "package")
     assert "windows-latest" not in pkg
     for name, title in (
         ("pytest_windows", "pytest (windows-latest"),
         ("package_windows", "package (windows-latest, 3.11)"),
     ):
-        job = _job_text(_jobs("tests.yml"), name)
+        job = _job_text(_jobs("ci.yml"), name)
         assert title in job
-        assert "github.base_ref == 'main'" in job
-        assert "github.event.merge_group.base_ref == 'refs/heads/main'" in job
+        assert f"'{name}'" in job and "needs.select.outputs.plan" in job
         assert "runs-on: windows-latest" in job
 

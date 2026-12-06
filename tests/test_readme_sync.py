@@ -279,13 +279,13 @@ def test_readme_matches_pyproject():
 
 def test_every_workflow_matches_supported_range():
     workflows = _workflows()
-    assert "tests.yml" in workflows
+    assert "ci.yml" in workflows
     assert workflow_problems(workflows, _project()) == []
 
 
 def test_reader_sees_the_real_tests_matrix():
-    """Guards the reader itself: if it stopped seeing tests.yml's matrix, the check above would be hollow."""
-    jobs = split_jobs((WORKFLOWS / "tests.yml").read_text(encoding="utf-8"))
+    """Guards the reader itself: if it stopped seeing ci.yml's matrix, the check above would be hollow."""
+    jobs = split_jobs((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
     assert job_pythons(jobs["pytest"]).matrix == set(supported(_project()))
 
 

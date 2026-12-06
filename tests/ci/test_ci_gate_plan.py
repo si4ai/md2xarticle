@@ -1,0 +1,91 @@
+"""The ci.yml plan and gate: which jobs each event plans, and what ci_gate judges."""
+
+from pathlib import Path
+import importlib.util
+import re
+import sys
+import tomllib
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests"))
+
+from test_readme_sync import split_jobs  # noqa: E402
+
+spec = importlib.util.spec_from_file_location("gate_plan", ROOT / "ci" / "gate_plan.py")
+gate_plan = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gate_plan)
+
+CFG = tomllib.loads((ROOT / "ci" / "gate.toml").read_text(encoding="utf-8"))
+CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+JOBS = split_jobs(CI)
+ALWAYS = {"hygiene", "role_trailer_report", "pytest", "package", "actionlint", "offline"}
+
+
+def plan(event, base="", head="", mq_base=""):
+    env = {"EVENT_NAME": event, "PR_BASE_REF": base, "PR_HEAD_REF": head, "MQ_BASE_REF": mq_base}
+    return set(gate_plan.plan({}, env, CFG))
+
+
+def test_pull_request_into_a_release_branch_skips_windows_and_full():
+    assert plan("pull_request", "release/0.3", "card/x") == ALWAYS | {"pr_text", "rco"}
+
+
+def test_pull_request_into_main_adds_windows():
+    assert plan("pull_request", "main", "card/x") == ALWAYS | {"pr_text", "rco", "pytest_windows", "package_windows"}
+
+
+def test_release_pull_request_into_main_adds_the_full_suite():
+    assert "pytest_full" in plan("pull_request", "main", "release/0.3")
+    assert "pytest_full" not in plan("pull_request", "main", "card/x")
+
+
+def test_queue_run_follows_its_base_branch():
+    assert plan("merge_group", mq_base="refs/heads/release/0.3") == ALWAYS
+    assert plan("merge_group", mq_base="refs/heads/main") == ALWAYS | {"pytest_windows", "package_windows"}
+
+
+def test_push_to_main_and_dispatch():
+    assert plan("push") == ALWAYS | {"pytest_windows", "package_windows", "pytest_full", "rco"}
+    assert plan("workflow_dispatch") == ALWAYS | {"pytest_full"}
+
+
+def test_ci_gate_needs_every_other_job_and_no_job_is_unplanned():
+    gate = "\n".join(JOBS["ci_gate"])
+    needs = set(re.findall(r"^\s+- ([a-z_]+)$", gate.split("if:")[0], re.M))
+    assert needs == set(JOBS) - {"ci_gate"}
+    known = ALWAYS | {"pr_text", "rco", "pytest_windows", "package_windows", "pytest_full"}
+    assert set(JOBS) - {"select", "ci_gate"} == known
+    assert "if: always()" in gate
+
+
+def test_every_planned_job_is_in_the_config():
+    named = set(CFG["always"]) | set(CFG["into_main"]) | {CFG["fold"]["job"]}
+    for jobs in CFG["event_jobs"].values():
+        named |= set(jobs)
+    assert named == set(JOBS) - {"select", "ci_gate"}
+
+
+def test_plan_gated_jobs_read_the_plan():
+    for name in ("pytest_windows", "package_windows", "pytest_full", "rco", "pr_text"):
+        job = "\n".join(JOBS[name])
+        assert f"'{name}'" in job and "needs.select.outputs.plan" in job, name
+
+
+def test_required_non_matrix_jobs_still_run_when_select_fails():
+    """A skipped required check counts as passing."""
+    for name in ("package_windows", "rco", "pr_text"):
+        assert "needs.select.result != 'success'" in "\n".join(JOBS[name]), name
+
+
+def test_judge_cases():
+    ok = {"select": {"result": "success"}, "a": {"result": "success"}, "b": {"result": "skipped"}}
+    assert gate_plan.judge(ok, ["a"]) == []
+    assert gate_plan.judge({**ok, "a": {"result": "failure"}}, ["a"])
+    assert gate_plan.judge({**ok, "a": {"result": "cancelled"}}, ["a"])
+    assert gate_plan.judge({**ok, "b": {"result": "success"}}, ["a"])
+    assert gate_plan.judge({**ok, "select": {"result": "failure"}}, None)
+
+
+def test_windows_check_names_are_unchanged():
+    assert "name: pytest (windows-latest, ${{ matrix.python }})" in CI
+    assert "name: package (windows-latest, 3.11)" in CI
