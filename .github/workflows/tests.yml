@@ -73,7 +73,7 @@ jobs:
       - name: Install
         run: python -m pip install --only-binary mermaidx,novasvg,quickjs-ng,Pillow -e ".[test]"
       - name: Fetch the rco tests pin outside the repo
-        # rco 0.2.1 is on PyPI, but requires Python >=3.12, and the pytest
+        # rco 0.2.2 is on PyPI, but requires Python >=3.12, and the pytest
         # matrix still includes 3.11. Clone the exact commit under RUNNER_TEMP
         # so hygiene does not scan it, and import it via PYTHONPATH.
         # Tags are mutable; pin the commit, not the tag.
@@ -82,7 +82,7 @@ jobs:
           set -euo pipefail
           dest="${RUNNER_TEMP}/rco-src"
           git clone --filter=blob:none --quiet https://github.com/si4ai/repo-context-optimizer.git "$dest"
-          git -C "$dest" -c advice.detachedHead=false checkout --quiet 664ff83a7cc87135d8695faff9dde8aa8ca8aadb  # v0.2.1
+          git -C "$dest" -c advice.detachedHead=false checkout --quiet 303251bc5d201adebd9b1edfa96836f678259f6b  # v0.2.2
       - name: Run the tests rco tests selects
         env:
           PYTHONPATH: ${{ runner.temp }}/rco-src/src
