@@ -82,3 +82,22 @@ def test_mermaid_context_for_captions(parser, fixture_text):
     assert doc.blocks[2].anchor_text is None
     assert doc.blocks[3].anchor_text is None
     assert all(b.figure_text is None for b in doc.blocks)
+
+
+TABLES_MD = (
+    "# T\n\n## Data\n\n| Name | Score |\n|:-----|------:|\n| A | 1 |\n| B |\n\n"
+    "Text.\n\n| x |\n|---|\n"
+)
+
+
+def test_finds_tables_with_counts_lines_and_headings(parser):
+    first, second = parser.parse(TABLES_MD).tables
+    assert (first.index, first.columns, first.rows, first.line) == (1, 2, 3, 5)
+    assert first.cells == (("Name", "Score"), ("A", "1"), ("B", ""))
+    assert first.nearest_heading == "Data"
+    assert (second.index, second.columns, second.rows, second.line) == (2, 1, 1, 12)
+
+
+def test_no_tables_in_plain_text(parser):
+    assert parser.parse("").tables == ()
+    assert parser.parse("a | b\n\njust text\n").tables == ()

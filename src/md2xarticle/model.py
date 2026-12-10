@@ -41,11 +41,39 @@ class Heading:
 
 
 @dataclass(frozen=True)
+class TableBlock:
+    """One Markdown table.
+
+    ``index`` is 1-based in reading order. ``cells`` holds the rows, header
+    first, each cell as its Markdown source text (inline formatting kept,
+    escaped pipes unescaped). Every row has as many cells as the header:
+    missing cells are empty and extra ones are dropped, as in GFM. ``line``
+    is the 1-based line in the Markdown file where the table starts.
+    ``nearest_heading`` is the text of the heading above it, if any.
+    """
+
+    index: int
+    cells: tuple[tuple[str, ...], ...]
+    line: int
+    nearest_heading: str | None = None
+
+    @property
+    def columns(self) -> int:
+        return len(self.cells[0]) if self.cells else 0
+
+    @property
+    def rows(self) -> int:
+        """Row count, header row included."""
+        return len(self.cells)
+
+
+@dataclass(frozen=True)
 class Document:
     title: str | None = None
     subtitle: str | None = None
     blocks: tuple[MermaidBlock, ...] = ()
     headings: tuple[Heading, ...] = ()
+    tables: tuple[TableBlock, ...] = ()
 
 
 @dataclass(frozen=True)

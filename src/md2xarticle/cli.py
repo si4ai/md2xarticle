@@ -13,6 +13,7 @@ from pathlib import Path
 from md2xarticle import __version__, check, factory, outline
 from md2xarticle.shape.headings import MAP_AUTO, MAP_CHOICES, MAP_FLAT, OutlineEntry, format_outline
 from md2xarticle.shape.markers import build_article
+from md2xarticle.shape.tables import table_summary
 from md2xarticle.customize import Customization, load, parse_size
 from md2xarticle.errors import UsageError, argparse_retry, print_error, usage_retry
 from md2xarticle.pipeline import ConvertOptions, ConvertResult, DiagramsOptions, DiagramsResult
@@ -334,6 +335,12 @@ def _convert_text(
             lines.append(f"  cover  {d.cover}  5:2")
     else:
         lines.append("No Mermaid diagrams found.")
+    tables = result.article.document.tables
+    if tables:
+        lines.append("")
+        lines.append("Tables (insert each in the X editor, then paste its cells)")
+        for t in tables:
+            lines.append(f"  {t.index:02d}  {table_summary(t)}")
     lines.append("")
     count = sum(1 for r in d.images if r.ok) + (1 if d.cover else 0)
     names = ", ".join(p.as_posix() for p in paths.values())
@@ -345,6 +352,8 @@ def _convert_text(
         lines.append("then upload images in order at each [Image NN] marker.")
     else:
         lines.append(f"Next: open {html}, copy all, paste into the X Article editor.")
+    if tables:
+        lines.append("Then insert each table at its [Table N of M] line and paste the block below it.")
     lines.extend(notes)
     return "\n".join(lines) + "\n"
 
@@ -387,6 +396,7 @@ def run_convert(args: argparse.Namespace) -> int:
             "manifest": _posix(paths.get("manifest.json")),
             "images": sum(1 for r in d.images if r.ok),
             "cover": d.cover is not None,
+            "tables": _tables_json(result),
             "failed": [
                 {"order": r.index, "source_line": r.line, "error": r.error} for r in d.failed
             ],
@@ -402,6 +412,20 @@ def run_convert(args: argparse.Namespace) -> int:
     if args.open:
         platform.open_result(out_dir)
     return EXIT_FINDINGS if failed else EXIT_OK
+
+
+def _tables_json(result: ConvertResult) -> list[dict]:
+    """The checklist of tables to insert by hand: size (header row counted in rows) and place."""
+    return [
+        {
+            "index": t.index,
+            "columns": t.columns,
+            "rows": t.rows,
+            "source_line": t.line,
+            "nearest_heading": t.nearest_heading,
+        }
+        for t in result.article.document.tables
+    ]
 
 
 def _posix(path: Path | None) -> str | None:
