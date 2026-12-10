@@ -516,6 +516,7 @@ Decided:
   - Paragraphs: one `<p>` per paragraph, with no empty paragraphs for spacing. A soft line break becomes a space and a hard break becomes `<br>`.
   - Inline: `<strong>`, `<em>`, `<s>`, `<a href>` (titles dropped), and `<code>`.
   - Lists: `<ul>` and `<ol>` (with `start` when it is not 1), always tight, so there is no `<p>` inside `<li>`. Nested lists are flattened by default into the top-level list, with an en dash per level and the number kept for ordered sub-items, because public reports say X drops nested items. `HtmlOptions(nested_lists="nest")` keeps real nesting.
+  - Blocks inside a list item (issue #34). In flatten mode, only nested lists are lifted out as sibling `<li>` elements. Any other block in a list item (a blockquote, a code block, a table, a divider, an image marker) stays inside that item's `<li>`, so an `<ol>` or `<ul>` holds only `<li>` children and the list is not split or renumbered when an editor imports it. Nest mode is unchanged: every block child stays inside its `<li>`, in source order. When a flattened sub-list comes before such a block in the source, flatten mode still shows the block inside the item's `<li>`, ahead of the flattened sub-items, because those sub-items are emitted after the item.
   - Quotes: `<blockquote>` with `<p>` inside.
   - Code blocks: `<pre><code>`, with the language tag dropped because X has no highlighting.
   - Tables: `<table>` with `<thead>`/`<tbody>`, `<th>` and `<td>`, and alignment dropped.
