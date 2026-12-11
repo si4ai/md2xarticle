@@ -31,7 +31,7 @@ def _job_text(jobs: dict[str, list[str]], name: str) -> str:
 
 
 def test_rco_pin_is_installed_outside_the_repo():
-    """A checkout at .rco-src makes test_hygiene::test_repo_is_clean fail."""
+    """A checkout at .rco-src would put a foreign tree in the hygiene scan."""
     text = _text("ci.yml")
     assert "path: .rco-src" not in text
     assert "PYTHONPATH: .rco-src" not in text

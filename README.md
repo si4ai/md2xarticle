@@ -485,7 +485,7 @@ This is an open-source repository. Nothing personal goes in it.
 - No personal information, real names, usernames, local paths, email addresses, or secrets anywhere: code, package, tests, fixtures, docs, examples, commit messages.
 - Fixtures are synthetic. Real articles are tested locally and never committed.
 - Example paths are generic: `article.md`, `out/`, `images/01.png`.
-- A hygiene check (`tools/hygiene.py`, the one scanner) runs in CI on every PR and push, over the tree, the commit messages, and the built wheel and sdist. It scans for email shapes, home-directory paths, secret shapes, typographic marks, byte-order marks, and a deny-list kept outside the repo (`MD2XARTICLE_HYGIENE_DENYLIST`). Typographic marks under `tests/snapshots/` are allowed, because those fixtures capture the HTML writer's typography. Its planted fixture (`--selftest`) and the pytest suite prove it fails visibly.
+- The hygiene check is the shared si4ai/.github scanner (`tools/check_hygiene.py` at the pinned sha): the `hygiene` job runs it strict on every PR and push over the tree and the commit range, and the shared `pack` job checks the built wheel and sdist. Repo words stay in `tools/hygiene_words.txt`; `ci/hygiene.toml` names the words file and the commit roles.
 - md2xarticle ships no font files. DejaVu Sans comes with mermaidx, under its own license. Any font bundled here later must have a license that allows redistribution, shipped beside it.
 
 ## Release
@@ -565,7 +565,7 @@ Decided:
   - Exit 1 for a failed diagram, privacy findings, or a heading fallback. A heading fallback prints a warning and `try:   md2xarticle ARTICLE.md --heading-map flat`. A failed diagram keeps the retry line from the [Output contract](#output-contract): `md2xarticle diagrams ARTICLE.md --only N --verbose`. Usage and internal errors name the full conversion in their `try:` line.
   - `--json` has the README keys plus `outline`, `failed`, and `notes`; see the sample under [Planned commands](#planned-commands). The text summary counts the cover in its image total and cuts a long `anchor_text` to 48 characters.
   - `--open` opens the output folder through `Platform.open_result` after writing.
-- **Validator gate.** `.github/workflows/validator.yml` calls the shared si4ai/.github validator workflow at a full commit sha. On a pull request or merge group onto `main` its `validator_pass` job checks for the Validator's `validator` success status: the merge queue passes only when every pull request in the entry has one, and a pull request only reports. Onto any other base the job is skipped. No ruleset requires it yet.
+- **Validator gate.** The `validator_pass` job in `ci.yml` calls the shared si4ai/.github validator workflow at a full commit sha, and `ci_gate` judges it. On a pull request or merge group onto `main` its `validator_pass` job checks for the validator desk's `validator` success status: the merge queue passes only when every pull request in the entry has one, and a pull request only reports. Onto any other base the job is skipped. No ruleset requires it yet.
 - **Contract reports (rco).** The `rco` job in `.github/workflows/ci.yml`, written by `rco init` from repo-context-optimizer 0.2.2 (the job pins that version) and later moved into `ci.yml`, is one report-only job (Ubuntu, Python 3.12). On a pull request its job summary shows `rco diff`, `rco tests` and `rco merge-check`; on a push to `main` it runs `rco map --preload`. It is not a required check and nothing runs at pre-commit. `rco.toml` keeps every default.
 
 Proposed in this draft but not yet approved by the owner. Confirm or cut each one:
@@ -583,7 +583,7 @@ Proposed in this draft but not yet approved by the owner. Confirm or cut each on
 - **Small, verifiable PRs.** One concern per PR, each with a done-when that a test or check confirms.
 - **Do not re-run flaky tests until they pass. Fix them.** A flaky image diff usually means a nondeterministic renderer, font, or Pillow setting.
 - **Keep the interfaces honest.** A new subclass passes its base class's contract suite. `Pipeline` never imports a concrete class.
-- **Hygiene first.** Run the hygiene check before every push. Synthetic fixtures only. Once per checkout, turn on the repo hooks with `git config core.hooksPath .githooks`. `pre-commit` runs `tools/hygiene.py --staged` on staged blobs.
+- **Hygiene first.** Run the hygiene check before every push. Synthetic fixtures only. Once per checkout, turn on the repo hooks with `git config core.hooksPath .githooks`. `pre-commit` is the shared hook shim: it fetches si4ai/.github at the workflows' pin into `.git/si4ai-shared/` and runs its hygiene scan on staged blobs.
 - **Contracts before code.** Install the repo-context-optimizer version that the `rco` job in `.github/workflows/ci.yml` pins, in a separate environment on the Python version that job uses (rco needs a newer Python than this package's floor). Then run `rco map --for FILES` before editing those files and `rco diff $(git merge-base origin/main HEAD) HEAD` before pushing. Both are advisory.
 - **No network at run time.** If a feature needs the network, it is out of scope or opt-in by name, and the owner decides.
 
