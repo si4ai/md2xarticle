@@ -61,7 +61,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
-          ref: 15581bb33faaaa37553fa90d2879e9b94cbe5e25
+          ref: a26fb6e0ff9a635b20062301830a7d3814fc25d5
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools
@@ -80,8 +80,8 @@ jobs:
     # The job always starts so required matrix names report, and so
     # rco tests can choose the subset (including paths the path map
     # does not list). If select failed, the job fails rather than skip.
-    # Linux and macOS run on every event. Windows is a separate job
-    # (pytest_windows) that runs only on merges into main.
+    # the linux row runs on every event. pytest_windows and pytest_macos are
+    # separate jobs that run only on merges into main.
     name: pytest (${{ matrix.os }}, ${{ matrix.python }})
     needs: select
     if: always() && !cancelled()
@@ -90,7 +90,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
         # 3.10 is out: Pillow 13.0.0 has no wheels for it.
         python: ["3.11", "3.12", "3.13"]
     steps:
@@ -109,11 +109,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
-          ref: 15581bb33faaaa37553fa90d2879e9b94cbe5e25
+          ref: a26fb6e0ff9a635b20062301830a7d3814fc25d5
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools
-      - name: Move the shared tools out of the tree
+      - name: move the shared tools out of the tree
         shell: bash
         run: |
           mv .si4ai-github "$RUNNER_TEMP/si4ai-github"
@@ -150,7 +150,7 @@ jobs:
     # Build once per OS on the oldest supported Python: the pytest matrix
     # already covers every version, and 3.11 is the floor most likely to break.
     # The job always starts so required names report. Windows is a
-    # separate job (package_windows) that runs only on merges into main.
+    # separate job (package_windows, package_macos) that runs only on merges into main.
     name: package (${{ matrix.os }}, 3.11)
     needs: select
     if: always() && !cancelled()
@@ -162,7 +162,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest]
     steps:
       - name: Fail when select failed
         if: needs.select.result != 'success'
@@ -225,11 +225,74 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
-          ref: 15581bb33faaaa37553fa90d2879e9b94cbe5e25
+          ref: a26fb6e0ff9a635b20062301830a7d3814fc25d5
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools
-      - name: Move the shared tools out of the tree
+      - name: move the shared tools out of the tree
+        shell: bash
+        run: |
+          mv .si4ai-github "$RUNNER_TEMP/si4ai-github"
+          echo "SI4AI_GITHUB=$RUNNER_TEMP/si4ai-github" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install
+        run: python -m pip install --only-binary mermaidx,novasvg,quickjs-ng,Pillow -e ".[test]"
+      - name: Fetch the rco tests pin outside the repo
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest="${RUNNER_TEMP}/rco-src"
+          git clone --filter=blob:none --quiet https://github.com/si4ai/repo-context-optimizer.git "$dest"
+          git -C "$dest" -c advice.detachedHead=false checkout --quiet 664ff83a7cc87135d8695faff9dde8aa8ca8aadb  # v0.2.1
+      - name: Run the tests rco tests selects
+        env:
+          PYTHONPATH: ${{ runner.temp }}/rco-src/src
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          MQ_BASE: ${{ github.event.merge_group.base_sha }}
+          MQ_HEAD: ${{ github.event.merge_group.head_sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: python ci/run_selected_tests.py --from-env -- -q
+
+  # the same, on macos, on merges into main only.
+  pytest_macos:
+    name: pytest (macos-latest, ${{ matrix.python }})
+    needs: select
+    if: >-
+      always() && !cancelled() &&
+      (needs.select.result != 'success' ||
+      contains(fromJSON(needs.select.outputs.plan || '[]'), 'pytest_macos'))
+    runs-on: macos-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - name: Fail when select failed
+        if: needs.select.result != 'success'
+        run: |
+          echo "select did not succeed: ${{ needs.select.result }}"
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # si4ai/.github at the workflow pin, so tests/ci/test_ci_gate_plan.py
+      # runs against the shared planner instead of skipping. Moved out of
+      # the tree so the repo hygiene test does not scan it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: si4ai/.github
+          ref: a26fb6e0ff9a635b20062301830a7d3814fc25d5
+          path: .si4ai-github
+          persist-credentials: false
+          sparse-checkout: tools
+      - name: move the shared tools out of the tree
         shell: bash
         run: |
           mv .si4ai-github "$RUNNER_TEMP/si4ai-github"
@@ -266,6 +329,47 @@ jobs:
       (needs.select.result != 'success' ||
       contains(fromJSON(needs.select.outputs.plan || '[]'), 'package_windows'))
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: 20
+    steps:
+      - name: Fail when select failed
+        if: needs.select.result != 'success'
+        run: |
+          echo "select did not succeed: ${{ needs.select.result }}"
+          exit 1
+      - if: needs.select.outputs.package != 'true'
+        run: echo "path map selected no package"
+      - if: needs.select.outputs.package == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: needs.select.outputs.package == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Build wheel and sdist
+        if: needs.select.outputs.package == 'true'
+        run: |
+          python -m pip install build==1.6.1 twine==7.0.0
+          python -m build -o dist .
+      - name: Check package metadata (twine, strict)
+        if: needs.select.outputs.package == 'true'
+        run: python -m twine check --strict dist/*
+      - name: Check, scan, install, and convert each artifact
+        if: needs.select.outputs.package == 'true'
+        run: python tests/dist_check.py dist
+
+  # the same, on macos, on merges into main only.
+  package_macos:
+    name: package (macos-latest, 3.11)
+    needs: select
+    if: >-
+      always() && !cancelled() &&
+      (needs.select.result != 'success' ||
+      contains(fromJSON(needs.select.outputs.plan || '[]'), 'package_macos'))
+    runs-on: macos-latest
     defaults:
       run:
         shell: bash
@@ -398,11 +502,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
-          ref: 15581bb33faaaa37553fa90d2879e9b94cbe5e25
+          ref: a26fb6e0ff9a635b20062301830a7d3814fc25d5
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools
-      - name: Move the shared tools out of the tree
+      - name: move the shared tools out of the tree
         shell: bash
         run: |
           mv .si4ai-github "$RUNNER_TEMP/si4ai-github"
@@ -420,7 +524,8 @@ jobs:
   hygiene:
     permissions:
       contents: read
-    uses: si4ai/.github/.github/workflows/hygiene.yml@15581bb33faaaa37553fa90d2879e9b94cbe5e25
+      pull-requests: read
+    uses: si4ai/.github/.github/workflows/hygiene.yml@a26fb6e0ff9a635b20062301830a7d3814fc25d5
     with:
       strict: true
 
@@ -435,7 +540,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
-          ref: 15581bb33faaaa37553fa90d2879e9b94cbe5e25
+          ref: a26fb6e0ff9a635b20062301830a7d3814fc25d5
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools
@@ -559,7 +664,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: si4ai/.github/.github/workflows/pr_text.yml@15581bb33faaaa37553fa90d2879e9b94cbe5e25
+    uses: si4ai/.github/.github/workflows/pr_text.yml@a26fb6e0ff9a635b20062301830a7d3814fc25d5
 
   # Hidden-code report (shared): unmapped executables, import-time hooks,
   # obfuscation and control-plane edits in the diff.
@@ -568,7 +673,7 @@ jobs:
     if: contains(fromJSON(needs.select.outputs.plan || '[]'), 'hidden_code')
     permissions:
       contents: read
-    uses: si4ai/.github/.github/workflows/hidden_code.yml@15581bb33faaaa37553fa90d2879e9b94cbe5e25
+    uses: si4ai/.github/.github/workflows/hidden_code.yml@a26fb6e0ff9a635b20062301830a7d3814fc25d5
 
   # CodeQL (python and actions), the shared workflow.
   codeql:
@@ -577,7 +682,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: si4ai/.github/.github/workflows/codeql.yml@15581bb33faaaa37553fa90d2879e9b94cbe5e25
+    uses: si4ai/.github/.github/workflows/codeql.yml@a26fb6e0ff9a635b20062301830a7d3814fc25d5
 
   # Shared build_pack, check_pack and cli_smoke. check_pack is report
   # only (strict: false) until this repo's findings are cleaned up; the
@@ -587,7 +692,7 @@ jobs:
     if: contains(fromJSON(needs.select.outputs.plan || '[]'), 'pack')
     permissions:
       contents: read
-    uses: si4ai/.github/.github/workflows/pack.yml@15581bb33faaaa37553fa90d2879e9b94cbe5e25
+    uses: si4ai/.github/.github/workflows/pack.yml@a26fb6e0ff9a635b20062301830a7d3814fc25d5
     with:
       dist_name: md2xarticle
       cli: md2xarticle
@@ -605,7 +710,7 @@ jobs:
       contents: read
       pull-requests: read
       statuses: read
-    uses: si4ai/.github/.github/workflows/validator.yml@15581bb33faaaa37553fa90d2879e9b94cbe5e25
+    uses: si4ai/.github/.github/workflows/validator.yml@a26fb6e0ff9a635b20062301830a7d3814fc25d5
 
   ci_gate:
     needs:
@@ -616,6 +721,8 @@ jobs:
       - package
       - pytest_windows
       - package_windows
+      - pytest_macos
+      - package_macos
       - actionlint
       - offline
       - pytest_full
@@ -639,7 +746,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
-          ref: 15581bb33faaaa37553fa90d2879e9b94cbe5e25
+          ref: a26fb6e0ff9a635b20062301830a7d3814fc25d5
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools
