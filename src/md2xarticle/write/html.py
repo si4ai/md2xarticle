@@ -203,20 +203,35 @@ def _heading(node: SyntaxTreeNode, ctx: _Context) -> list[str]:
     return _heading_entry(ctx.next_heading(int(node.tag[1:])))
 
 
-def _list_item_body(item: SyntaxTreeNode, ctx: _Context, depth: int) -> tuple[str, list[str]]:
-    """(inline HTML for the item, extra lines: nested lists or other blocks)."""
+def _list_item_body(
+    item: SyntaxTreeNode, ctx: _Context, depth: int
+) -> tuple[str, list[tuple[bool, list[str]]]]:
+    """(inline HTML for the item, its block children in source order).
+
+    Each block child is ``(is_nested_list, lines)``. In flatten mode a nested list
+    becomes sibling <li>s that follow this item; any other block (blockquote, code
+    block, table, divider, image marker) stays inside this item's <li>, so a list
+    never has a non-<li> child.
+    """
     parts: list[str] = []
-    extra: list[str] = []
+    blocks: list[tuple[bool, list[str]]] = []
     for child in item.children:
         if child.type == "paragraph":
             text = ctx.inlines(child).strip()
             if text:
                 parts.append(text)
         elif child.type in ("bullet_list", "ordered_list"):
-            extra.extend(ctx.render_list(child, depth + 1))
+            blocks.append((True, ctx.render_list(child, depth + 1)))
         else:
-            extra.extend(ctx.block(child))
-    return "<br>".join(parts), extra
+            blocks.append((False, ctx.block(child)))
+    return "<br>".join(parts), blocks
+
+
+def _item_lines(text: str, inside: list[str]) -> list[str]:
+    """One <li>: on one line when it holds only its text, else opened, filled, closed."""
+    if not inside:
+        return [f"<li>{text}</li>"]
+    return [f"<li>{text}", *inside, "</li>"]
 
 
 def _sub_item_prefix(node: SyntaxTreeNode, depth: int, number: int) -> str:
@@ -233,14 +248,14 @@ def _list(node: SyntaxTreeNode, ctx: _Context, depth: int = 0) -> list[str]:
     start = node.attrs.get("start")
     first = int(start) if start is not None else 1
     for number, item in enumerate(node.children, first):
-        text, extra = _list_item_body(item, ctx, depth)
+        text, blocks = _list_item_body(item, ctx, depth)
         if ctx.options.nested_lists == FLATTEN:
-            items.append(f"<li>{_sub_item_prefix(node, depth, number)}{text}</li>")
-            items.extend(extra)
-        elif extra:
-            items.extend([f"<li>{text}", *extra, "</li>"])
+            inside = [line for is_list, lines in blocks if not is_list for line in lines]
+            sub_items = [line for is_list, lines in blocks if is_list for line in lines]
+            items.extend(_item_lines(_sub_item_prefix(node, depth, number) + text, inside))
+            items.extend(sub_items)
         else:
-            items.append(f"<li>{text}</li>")
+            items.extend(_item_lines(text, [line for _, lines in blocks for line in lines]))
     if ctx.options.nested_lists == FLATTEN and depth > 0:
         return items
     if node.type == "ordered_list":
