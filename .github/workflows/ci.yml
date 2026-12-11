@@ -14,6 +14,15 @@ name: CI
       - main
   merge_group:
   workflow_dispatch:
+  # release.yml calls this file at the tag, so the full suites (ci/gate.toml
+  # tag list) run again before publishing. pack_artifact keeps the pack's
+  # dist apart from release.yml's own build.
+  workflow_call:
+    inputs:
+      pack_artifact:
+        type: string
+        required: false
+        default: "dist"
 
 permissions:
   contents: read
@@ -52,7 +61,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
-          ref: 7bbe827b54336c71bd941ce228a0e8aaa02260fe
+          ref: 1a922f6a1b3ae82644bcca293a9b940d03c151a7
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools
@@ -530,7 +539,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: si4ai/.github/.github/workflows/pr_text.yml@7bbe827b54336c71bd941ce228a0e8aaa02260fe
+    uses: si4ai/.github/.github/workflows/pr_text.yml@1a922f6a1b3ae82644bcca293a9b940d03c151a7
 
   # Hidden-code report (shared): unmapped executables, import-time hooks,
   # obfuscation and control-plane edits in the diff.
@@ -539,7 +548,7 @@ jobs:
     if: contains(fromJSON(needs.select.outputs.plan || '[]'), 'hidden_code')
     permissions:
       contents: read
-    uses: si4ai/.github/.github/workflows/hidden_code.yml@7bbe827b54336c71bd941ce228a0e8aaa02260fe
+    uses: si4ai/.github/.github/workflows/hidden_code.yml@1a922f6a1b3ae82644bcca293a9b940d03c151a7
 
   # CodeQL (python and actions), the shared workflow.
   codeql:
@@ -548,7 +557,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: si4ai/.github/.github/workflows/codeql.yml@7bbe827b54336c71bd941ce228a0e8aaa02260fe
+    uses: si4ai/.github/.github/workflows/codeql.yml@1a922f6a1b3ae82644bcca293a9b940d03c151a7
 
   # Shared build_pack, check_pack and cli_smoke. check_pack is report
   # only (strict: false) until this repo's findings are cleaned up; the
@@ -558,7 +567,7 @@ jobs:
     if: contains(fromJSON(needs.select.outputs.plan || '[]'), 'pack')
     permissions:
       contents: read
-    uses: si4ai/.github/.github/workflows/pack.yml@7bbe827b54336c71bd941ce228a0e8aaa02260fe
+    uses: si4ai/.github/.github/workflows/pack.yml@1a922f6a1b3ae82644bcca293a9b940d03c151a7
     with:
       dist_name: md2xarticle
       cli: md2xarticle
@@ -566,6 +575,7 @@ jobs:
       sdist_extra: .gitignore
       strict: false
       install_deps: true
+      artifact: ${{ inputs.pack_artifact || 'dist' }}
 
   ci_gate:
     needs:
@@ -598,7 +608,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
-          ref: 7bbe827b54336c71bd941ce228a0e8aaa02260fe
+          ref: 1a922f6a1b3ae82644bcca293a9b940d03c151a7
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools

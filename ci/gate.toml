@@ -9,6 +9,9 @@ event_jobs.pull_request = ["pr_text", "rco"]
 event_jobs.push = ["pytest_windows", "package_windows", "pytest_full", "rco"]
 event_jobs.workflow_dispatch = ["pytest_full"]
 
+# a v* tag push (release.yml calls ci.yml): the full suites again
+tag = ["pytest_windows", "package_windows", "pytest_full"]
+
 [fold]
 job = "pytest_full"
 base = "main"
