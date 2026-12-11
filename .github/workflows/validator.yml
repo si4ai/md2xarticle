@@ -33,4 +33,4 @@ jobs:
       contents: read
       pull-requests: read
       statuses: read
-    uses: si4ai/.github/.github/workflows/validator.yml@438af047855c0178c214b87d1ef8afb9f010a4f0
+    uses: si4ai/.github/.github/workflows/validator.yml@7bbe827b54336c71bd941ce228a0e8aaa02260fe

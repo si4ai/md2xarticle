@@ -47,6 +47,15 @@ jobs:
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_AFTER: ${{ github.sha }}
         run: python3 ci/test_select.py --from-env
+      # si4ai/.github at the workflow pin: the shared planner and judge
+      # (tools/gate_plan.py) read this repo's ci/gate.toml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: si4ai/.github
+          ref: 7bbe827b54336c71bd941ce228a0e8aaa02260fe
+          path: .si4ai-github
+          persist-credentials: false
+          sparse-checkout: tools
       - name: Plan the gate
         id: plan
         env:
@@ -55,7 +64,8 @@ jobs:
           PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
           PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
           MQ_BASE_REF: ${{ github.event.merge_group.base_ref }}
-        run: python3 ci/gate_plan.py plan
+          PUSH_REF: ${{ github.ref }}
+        run: python3 .si4ai-github/tools/gate_plan.py plan
 
   pytest:
     # The job always starts so required matrix names report, and so
@@ -520,7 +530,42 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: si4ai/.github/.github/workflows/pr_text.yml@ba6be94ccf3d9e58debedc7e110ef497bdfba381
+    uses: si4ai/.github/.github/workflows/pr_text.yml@7bbe827b54336c71bd941ce228a0e8aaa02260fe
+
+  # Hidden-code report (shared): unmapped executables, import-time hooks,
+  # obfuscation and control-plane edits in the diff.
+  hidden_code:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.plan || '[]'), 'hidden_code')
+    permissions:
+      contents: read
+    uses: si4ai/.github/.github/workflows/hidden_code.yml@7bbe827b54336c71bd941ce228a0e8aaa02260fe
+
+  # CodeQL (python and actions), the shared workflow.
+  codeql:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.plan || '[]'), 'codeql')
+    permissions:
+      contents: read
+      security-events: write
+    uses: si4ai/.github/.github/workflows/codeql.yml@7bbe827b54336c71bd941ce228a0e8aaa02260fe
+
+  # Shared build_pack, check_pack and cli_smoke. check_pack is report
+  # only (strict: false) until this repo's findings are cleaned up; the
+  # smoke venv resolves the runtime dependencies (no hashed lock here yet).
+  pack:
+    needs: select
+    if: contains(fromJSON(needs.select.outputs.plan || '[]'), 'pack')
+    permissions:
+      contents: read
+    uses: si4ai/.github/.github/workflows/pack.yml@7bbe827b54336c71bd941ce228a0e8aaa02260fe
+    with:
+      dist_name: md2xarticle
+      cli: md2xarticle
+      src: src
+      sdist_extra: .gitignore
+      strict: false
+      install_deps: true
 
   ci_gate:
     needs:
@@ -536,6 +581,9 @@ jobs:
       - pytest_full
       - rco
       - pr_text
+      - hidden_code
+      - codeql
+      - pack
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -545,8 +593,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # si4ai/.github at the workflow pin: the shared planner and judge
+      # (tools/gate_plan.py) read this repo's ci/gate.toml.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: si4ai/.github
+          ref: 7bbe827b54336c71bd941ce228a0e8aaa02260fe
+          path: .si4ai-github
+          persist-credentials: false
+          sparse-checkout: tools
       - name: Judge the plan
         env:
           NEEDS: ${{ toJSON(needs) }}
           PLAN: ${{ needs.select.outputs.plan }}
-        run: python3 ci/gate_plan.py judge
+        run: python3 .si4ai-github/tools/gate_plan.py judge

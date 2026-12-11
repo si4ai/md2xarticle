@@ -11,14 +11,23 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 from test_readme_sync import split_jobs  # noqa: E402
 
-spec = importlib.util.spec_from_file_location("gate_plan", ROOT / "ci" / "gate_plan.py")
+import pytest  # noqa: E402
+
+# The planner and judge are si4ai/.github tools/gate_plan.py at the pin in
+# ci.yml. Clone si4ai/.github into .si4ai-github at that pin to run these;
+# without it they skip.
+SHARED = ROOT / ".si4ai-github" / "tools" / "gate_plan.py"
+if not SHARED.is_file():
+    pytest.skip("si4ai/.github tools not checked out at .si4ai-github", allow_module_level=True)
+sys.path.insert(0, str(SHARED.parent))
+spec = importlib.util.spec_from_file_location("gate_plan", SHARED)
 gate_plan = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate_plan)
 
 CFG = tomllib.loads((ROOT / "ci" / "gate.toml").read_text(encoding="utf-8"))
 CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 JOBS = split_jobs(CI)
-ALWAYS = {"hygiene", "role_trailer_report", "pytest", "package", "actionlint", "offline"}
+ALWAYS = {"hygiene", "role_trailer_report", "pytest", "package", "actionlint", "offline", "hidden_code", "codeql", "pack"}
 
 
 def plan(event, base="", head="", mq_base=""):
