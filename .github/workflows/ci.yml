@@ -61,7 +61,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
-          ref: 15581bb33faaaa37553fa90d2879e9b94cbe5e25
+          ref: a26fb6e0ff9a635b20062301830a7d3814fc25d5
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools
@@ -109,7 +109,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
-          ref: 15581bb33faaaa37553fa90d2879e9b94cbe5e25
+          ref: a26fb6e0ff9a635b20062301830a7d3814fc25d5
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools
@@ -225,7 +225,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
-          ref: 15581bb33faaaa37553fa90d2879e9b94cbe5e25
+          ref: a26fb6e0ff9a635b20062301830a7d3814fc25d5
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools
@@ -288,7 +288,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
-          ref: 15581bb33faaaa37553fa90d2879e9b94cbe5e25
+          ref: a26fb6e0ff9a635b20062301830a7d3814fc25d5
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools
@@ -502,7 +502,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
-          ref: 15581bb33faaaa37553fa90d2879e9b94cbe5e25
+          ref: a26fb6e0ff9a635b20062301830a7d3814fc25d5
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools
@@ -525,7 +525,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: si4ai/.github/.github/workflows/hygiene.yml@15581bb33faaaa37553fa90d2879e9b94cbe5e25
+    uses: si4ai/.github/.github/workflows/hygiene.yml@a26fb6e0ff9a635b20062301830a7d3814fc25d5
     with:
       strict: true
 
@@ -540,7 +540,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
-          ref: 15581bb33faaaa37553fa90d2879e9b94cbe5e25
+          ref: a26fb6e0ff9a635b20062301830a7d3814fc25d5
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools
@@ -664,7 +664,7 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: si4ai/.github/.github/workflows/pr_text.yml@15581bb33faaaa37553fa90d2879e9b94cbe5e25
+    uses: si4ai/.github/.github/workflows/pr_text.yml@a26fb6e0ff9a635b20062301830a7d3814fc25d5
 
   # Hidden-code report (shared): unmapped executables, import-time hooks,
   # obfuscation and control-plane edits in the diff.
@@ -673,7 +673,7 @@ jobs:
     if: contains(fromJSON(needs.select.outputs.plan || '[]'), 'hidden_code')
     permissions:
       contents: read
-    uses: si4ai/.github/.github/workflows/hidden_code.yml@15581bb33faaaa37553fa90d2879e9b94cbe5e25
+    uses: si4ai/.github/.github/workflows/hidden_code.yml@a26fb6e0ff9a635b20062301830a7d3814fc25d5
 
   # CodeQL (python and actions), the shared workflow.
   codeql:
@@ -682,7 +682,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: si4ai/.github/.github/workflows/codeql.yml@15581bb33faaaa37553fa90d2879e9b94cbe5e25
+    uses: si4ai/.github/.github/workflows/codeql.yml@a26fb6e0ff9a635b20062301830a7d3814fc25d5
 
   # Shared build_pack, check_pack and cli_smoke. check_pack is report
   # only (strict: false) until this repo's findings are cleaned up; the
@@ -692,7 +692,7 @@ jobs:
     if: contains(fromJSON(needs.select.outputs.plan || '[]'), 'pack')
     permissions:
       contents: read
-    uses: si4ai/.github/.github/workflows/pack.yml@15581bb33faaaa37553fa90d2879e9b94cbe5e25
+    uses: si4ai/.github/.github/workflows/pack.yml@a26fb6e0ff9a635b20062301830a7d3814fc25d5
     with:
       dist_name: md2xarticle
       cli: md2xarticle
@@ -710,7 +710,7 @@ jobs:
       contents: read
       pull-requests: read
       statuses: read
-    uses: si4ai/.github/.github/workflows/validator.yml@15581bb33faaaa37553fa90d2879e9b94cbe5e25
+    uses: si4ai/.github/.github/workflows/validator.yml@a26fb6e0ff9a635b20062301830a7d3814fc25d5
 
   ci_gate:
     needs:
@@ -746,7 +746,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
-          ref: 15581bb33faaaa37553fa90d2879e9b94cbe5e25
+          ref: a26fb6e0ff9a635b20062301830a7d3814fc25d5
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools
