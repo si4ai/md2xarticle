@@ -2,7 +2,7 @@
 
 Planted values are built at runtime so the repo hygiene scan does not
 flag this file. Path and secret *shapes* already covered by
-tools/hygiene.py are sampled here, not re-enumerated; phone, bearer,
+the shared hygiene scanner are sampled here, not re-enumerated; phone, bearer,
 line numbers, and negative cases for article text are the extra checks.
 """
 from __future__ import annotations

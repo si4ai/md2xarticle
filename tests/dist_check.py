@@ -5,8 +5,7 @@ For the wheel and the sdist in DIST_DIR:
 1. Every file matches an allowlist by location and type: package code is
    ``.py``, built-in themes ``.json``, plus an optional ``py.typed`` marker.
    A stray ``.md`` (or any other type) under the package fails.
-2. The hygiene scan is clean over the unpacked contents.
-3. It installs into a fresh venv; ``md2xarticle --help`` exits 0, and a
+2. It installs into a fresh venv; ``md2xarticle --help`` exits 0, and a
    ``diagrams --cover`` run on the synthetic fixture writes the expected PNGs
    at the exact canvas sizes, from the installed copy (not the source tree).
 
@@ -28,8 +27,6 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 HERE = Path(__file__).resolve().parent
-# The one hygiene scanner. dist_check runs from a repo checkout; tools/ does not ship.
-SCANNER = HERE.parent / "tools" / "hygiene.py"
 
 FIXTURE = HERE / "snapshots" / "synthetic_article.md"
 BINARY_ONLY = "mermaidx,novasvg,quickjs-ng,Pillow"
@@ -113,16 +110,6 @@ def unpack(kind: str, path: Path, dest: Path) -> None:
             t.extractall(dest, filter="data")
 
 
-def scan_hygiene(kind: str, root: Path) -> None:
-    """tools/hygiene.py over the unpacked artifact; it never prints matched text."""
-    check(SCANNER.is_file(), f"hygiene scanner missing: {SCANNER.name}")
-    p = subprocess.run([sys.executable, str(SCANNER), "--root", str(root)], capture_output=True, text=True, encoding="utf-8")
-    for line in p.stdout.splitlines():
-        if line.startswith("- "):
-            print(f"hygiene ({kind}): {line[2:]}", file=sys.stderr)
-    check(p.returncode == 0, f"{kind}: hygiene scan exited {p.returncode}: {p.stdout.splitlines()[0] if p.stdout else p.stderr.strip()}")
-
-
 def png_size(path: Path) -> tuple[int, int]:
     data = path.read_bytes()[:24]
     check(data[:8] == b"\x89PNG\r\n\x1a\n", f"{path.name}: not a PNG")
@@ -178,7 +165,6 @@ def main(argv: list[str]) -> int:
             try:
                 check_file_list(kind, names)
                 unpack(kind, artifact, work / "unpacked")
-                scan_hygiene(kind, work / "unpacked")
                 install_and_convert(kind, artifact.resolve(), work)
                 print(f"dist_check: {kind} ok ({artifact.name}, {len(names)} files)")
             except CheckFailed as exc:
