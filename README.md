@@ -4,6 +4,8 @@ Markdown in, X Article out. One command turns a Markdown file, Mermaid diagrams 
 
 **Status:** The full conversion (`md2xarticle ARTICLE.md`) is implemented: one run writes `article.html`, `outline.txt`, the images, and `manifest.json`. So are `diagrams`, `outline`, and `check`. This README is the v0 design for whoever builds it, human or bot.
 
+Bugs and requests: https://github.com/si4ai/md2xarticle/issues
+
 ### If you are an agent
 
 Run `md2xarticle article.md -o out/ --json`.
