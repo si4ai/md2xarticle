@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import importlib.util
+import os
 import re
 import sys
 import tomllib
@@ -14,9 +15,10 @@ from test_readme_sync import split_jobs  # noqa: E402
 import pytest  # noqa: E402
 
 # The planner and judge are si4ai/.github tools/gate_plan.py at the pin in
-# ci.yml. Clone si4ai/.github into .si4ai-github at that pin to run these;
+# ci.yml. Clone si4ai/.github into .si4ai-github at that pin (or point
+# SI4AI_GITHUB at a clone outside the tree, as CI does) to run these;
 # without it they skip.
-SHARED = ROOT / ".si4ai-github" / "tools" / "gate_plan.py"
+SHARED = Path(os.environ.get("SI4AI_GITHUB") or ROOT / ".si4ai-github") / "tools" / "gate_plan.py"
 if not SHARED.is_file():
     pytest.skip("si4ai/.github tools not checked out at .si4ai-github", allow_module_level=True)
 sys.path.insert(0, str(SHARED.parent))

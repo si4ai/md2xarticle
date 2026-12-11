@@ -104,7 +104,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # si4ai/.github at the workflow pin, so tests/ci/test_ci_gate_plan.py
-      # runs against the shared planner instead of skipping.
+      # runs against the shared planner instead of skipping. Moved out of
+      # the tree so the repo hygiene test does not scan it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
@@ -112,6 +113,11 @@ jobs:
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools
+      - name: Move the shared tools out of the tree
+        shell: bash
+        run: |
+          mv .si4ai-github "$RUNNER_TEMP/si4ai-github"
+          echo "SI4AI_GITHUB=$RUNNER_TEMP/si4ai-github" >> "$GITHUB_ENV"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
@@ -214,7 +220,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # si4ai/.github at the workflow pin, so tests/ci/test_ci_gate_plan.py
-      # runs against the shared planner instead of skipping.
+      # runs against the shared planner instead of skipping. Moved out of
+      # the tree so the repo hygiene test does not scan it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
@@ -222,6 +229,11 @@ jobs:
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools
+      - name: Move the shared tools out of the tree
+        shell: bash
+        run: |
+          mv .si4ai-github "$RUNNER_TEMP/si4ai-github"
+          echo "SI4AI_GITHUB=$RUNNER_TEMP/si4ai-github" >> "$GITHUB_ENV"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
@@ -381,7 +393,8 @@ jobs:
         with:
           persist-credentials: false
       # si4ai/.github at the workflow pin, so tests/ci/test_ci_gate_plan.py
-      # runs against the shared planner instead of skipping.
+      # runs against the shared planner instead of skipping. Moved out of
+      # the tree so the repo hygiene test does not scan it.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
@@ -389,6 +402,11 @@ jobs:
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools
+      - name: Move the shared tools out of the tree
+        shell: bash
+        run: |
+          mv .si4ai-github "$RUNNER_TEMP/si4ai-github"
+          echo "SI4AI_GITHUB=$RUNNER_TEMP/si4ai-github" >> "$GITHUB_ENV"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
