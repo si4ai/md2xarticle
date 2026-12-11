@@ -7,3 +7,11 @@ please
 proof
 risks
 rulesets
+install
+fail
+fetch
+build
+check
+run
+move
+pillow
