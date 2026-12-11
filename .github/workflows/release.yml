@@ -45,6 +45,22 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # si4ai/.github at the workflow pin, so tests/ci/test_ci_gate_plan.py
+      # runs against the shared planner instead of skipping (the same steps
+      # as the ci.yml test jobs). Moved out of the tree so hygiene does not
+      # scan it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: si4ai/.github
+          ref: 92291b00d9532fd0103084151b1715ae77e0f0ca
+          path: .si4ai-github
+          persist-credentials: false
+          sparse-checkout: tools
+      - name: move the shared tools out of the tree
+        shell: bash
+        run: |
+          mv .si4ai-github "$RUNNER_TEMP/si4ai-github"
+          echo "SI4AI_GITHUB=$RUNNER_TEMP/si4ai-github" >> "$GITHUB_ENV"
       - name: Package metadata is present
         run: |
           set -eu
