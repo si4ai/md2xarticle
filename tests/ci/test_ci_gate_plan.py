@@ -42,7 +42,7 @@ def test_pull_request_into_a_release_branch_skips_windows_and_full():
 
 
 def test_pull_request_into_main_adds_windows():
-    assert plan("pull_request", "main", "card/x") == ALWAYS | {"pr_text", "rco", "pytest_windows", "package_windows", "validator_pass"}
+    assert plan("pull_request", "main", "card/x") == ALWAYS | {"pr_text", "rco", "pytest_windows", "package_windows", "pytest_macos", "package_macos", "validator_pass"}
 
 
 def test_release_pull_request_into_main_adds_the_full_suite():
@@ -52,11 +52,11 @@ def test_release_pull_request_into_main_adds_the_full_suite():
 
 def test_queue_run_follows_its_base_branch():
     assert plan("merge_group", mq_base="refs/heads/release/0.3") == ALWAYS
-    assert plan("merge_group", mq_base="refs/heads/main") == ALWAYS | {"pytest_windows", "package_windows", "validator_pass"}
+    assert plan("merge_group", mq_base="refs/heads/main") == ALWAYS | {"pytest_windows", "package_windows", "pytest_macos", "package_macos", "validator_pass"}
 
 
 def test_push_to_main_and_dispatch():
-    assert plan("push") == ALWAYS | {"pytest_windows", "package_windows", "pytest_full", "rco"}
+    assert plan("push") == ALWAYS | {"pytest_windows", "package_windows", "pytest_macos", "package_macos", "pytest_full", "rco"}
     assert plan("workflow_dispatch") == ALWAYS | {"pytest_full"}
 
 
@@ -64,7 +64,7 @@ def test_ci_gate_needs_every_other_job_and_no_job_is_unplanned():
     gate = "\n".join(JOBS["ci_gate"])
     needs = set(re.findall(r"^\s+- ([a-z_]+)$", gate.split("if:")[0], re.M))
     assert needs == set(JOBS) - {"ci_gate"}
-    known = ALWAYS | {"pr_text", "rco", "pytest_windows", "package_windows", "pytest_full", "validator_pass"}
+    known = ALWAYS | {"pr_text", "rco", "pytest_windows", "package_windows", "pytest_macos", "package_macos", "pytest_full", "validator_pass"}
     assert set(JOBS) - {"select", "ci_gate"} == known
     assert "if: always()" in gate
 
@@ -77,14 +77,14 @@ def test_every_planned_job_is_in_the_config():
 
 
 def test_plan_gated_jobs_read_the_plan():
-    for name in ("pytest_windows", "package_windows", "pytest_full", "rco", "pr_text"):
+    for name in ("pytest_windows", "package_windows", "pytest_macos", "package_macos", "pytest_full", "rco", "pr_text"):
         job = "\n".join(JOBS[name])
         assert f"'{name}'" in job and "needs.select.outputs.plan" in job, name
 
 
 def test_required_non_matrix_jobs_still_run_when_select_fails():
     """A skipped required check counts as passing."""
-    for name in ("package_windows", "rco", "pr_text"):
+    for name in ("package_windows", "package_macos", "rco", "pr_text"):
         assert "needs.select.result != 'success'" in "\n".join(JOBS[name]), name
 
 
