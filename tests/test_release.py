@@ -61,3 +61,14 @@ def test_tag_check_rejects_mismatched_version(tmp_path):
     proc = run_tag_check(tmp_path, "v9.9.9")
     assert proc.returncode == 1
     assert "tag v9.9.9 does not match the built package version 1.2.3" in proc.stderr
+
+
+def test_publish_waits_for_the_release_pass_gate():
+    """no pypi publish without a validator pass at the tagged code (shared gate)."""
+    text = RELEASE_YML.read_text(encoding="utf-8")
+    gate = text.split("\n  pass_gate:\n", 1)[1].split("\n  publish_pypi:\n", 1)[0]
+    publish = text.split("\n  publish_pypi:\n", 1)[1]
+    assert "uses: si4ai/.github/.github/workflows/release_pass_gate.yml@" in gate
+    assert "contents: read\n      statuses: read" in gate
+    assert "github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')" in gate
+    assert "needs: [build, pass_gate]" in publish
