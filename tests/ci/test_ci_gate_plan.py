@@ -42,7 +42,7 @@ def test_pull_request_into_a_release_branch_skips_windows_and_full():
 
 
 def test_pull_request_into_main_adds_windows():
-    assert plan("pull_request", "main", "card/x") == ALWAYS | {"pr_text", "rco", "pytest_windows", "package_windows"}
+    assert plan("pull_request", "main", "card/x") == ALWAYS | {"pr_text", "rco", "pytest_windows", "package_windows", "validator_pass"}
 
 
 def test_release_pull_request_into_main_adds_the_full_suite():
@@ -52,7 +52,7 @@ def test_release_pull_request_into_main_adds_the_full_suite():
 
 def test_queue_run_follows_its_base_branch():
     assert plan("merge_group", mq_base="refs/heads/release/0.3") == ALWAYS
-    assert plan("merge_group", mq_base="refs/heads/main") == ALWAYS | {"pytest_windows", "package_windows"}
+    assert plan("merge_group", mq_base="refs/heads/main") == ALWAYS | {"pytest_windows", "package_windows", "validator_pass"}
 
 
 def test_push_to_main_and_dispatch():
@@ -64,7 +64,7 @@ def test_ci_gate_needs_every_other_job_and_no_job_is_unplanned():
     gate = "\n".join(JOBS["ci_gate"])
     needs = set(re.findall(r"^\s+- ([a-z_]+)$", gate.split("if:")[0], re.M))
     assert needs == set(JOBS) - {"ci_gate"}
-    known = ALWAYS | {"pr_text", "rco", "pytest_windows", "package_windows", "pytest_full"}
+    known = ALWAYS | {"pr_text", "rco", "pytest_windows", "package_windows", "pytest_full", "validator_pass"}
     assert set(JOBS) - {"select", "ci_gate"} == known
     assert "if: always()" in gate
 
