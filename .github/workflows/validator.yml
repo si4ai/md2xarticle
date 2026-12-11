@@ -1,0 +1,36 @@
+# The Validator gate, from the shared si4ai/.github validator workflow,
+# called at a full commit sha (never a branch). On a pull request or
+# merge group whose base is main it runs: on merge_group it passes only
+# when every pull request in the queue entry has a `validator` success
+# status on its head sha, posted by the si4ai-validator app; on
+# pull_request it reports the state and passes, so a pull request can
+# wait for its Pass without a red check. Onto any other base the job is
+# skipped, so card pull requests onto a release branch are never held:
+# the Validator Pass gates only the fold into main.
+# No ruleset requires this check yet; that is a separate ruleset change.
+name: validator
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  merge_group:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validator-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validator_pass:
+    if: >-
+      (github.event_name == 'pull_request' && github.base_ref == 'main')
+      || (github.event_name == 'merge_group' && github.event.merge_group.base_ref == 'refs/heads/main')
+    # statuses: read is what the shared job reads the validator status
+    # with; a called job may not ask for more than its caller grants.
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: read
+    uses: si4ai/.github/.github/workflows/validator.yml@15581bb33faaaa37553fa90d2879e9b94cbe5e25
