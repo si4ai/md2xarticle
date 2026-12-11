@@ -73,9 +73,9 @@ _HOME_PLACEHOLDERS = frozenset(
     }
 )
 
-# Path, email, PEM, and key patterns match tools/hygiene.py. Literals in
-# that block are assembled from pieces so this source does not itself
-# match the rules it enforces. Phone and bearer patterns are extra.
+# Path, email, PEM, and key patterns match the shared hygiene scanner;
+# literals in that block are assembled from pieces so this source does not
+# itself match the rules it enforces. Phone and bearer patterns are extra.
 _USERS = "Users"
 _HOME = "home"
 _WSL = "wsl"

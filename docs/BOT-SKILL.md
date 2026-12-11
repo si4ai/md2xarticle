@@ -48,6 +48,7 @@ Useful flags on the full conversion and `diagrams`: `--cover`, `--theme mono`, `
   "manifest": "out/manifest.json",
   "images": 2,
   "cover": true,
+  "tables": [],
   "failed": [],
   "warnings": [],
   "privacy_findings": [],
@@ -55,7 +56,7 @@ Useful flags on the full conversion and `diagrams`: `--cover`, `--theme mono`, `
 }
 ```
 
-`failed` lists each diagram that did not render (order, source line, error). The `diagrams --json` shape lists every image (order, file, source line, ok, error) instead of a count, and has no `html` or `outline`. Treat `"ok": false` or a non-zero exit as a failed or partial run: some images may still have been written.
+`tables` lists each table to insert by hand (`index`, `columns`, `rows` with the header row counted, `source_line`, `nearest_heading`), in reading order. `failed` lists each diagram that did not render (order, source line, error). The `diagrams --json` shape lists every image (order, file, source line, ok, error) instead of a count, and has no `html` or `outline`. Treat `"ok": false` or a non-zero exit as a failed or partial run: some images may still have been written.
 
 Then read `out/manifest.json`. It lists the cover (if any) and every body image in reading order, with the marker text, caption, the paragraph just before the image (`anchor_text`), and the source line:
 
@@ -82,7 +83,8 @@ Then read `out/manifest.json`. It lists the cover (if any) and every body image 
 1. Open `out/article.html`, copy all of it, and paste it into the X Article editor. Images do not come through paste.
 2. Upload each file from the manifest in order, at its marker (for example `[Image 01: System overview]`). The file is `out/images/01.png`. If the marker is gone, search for `anchor_text`.
 3. Delete the marker after the upload.
-4. If the manifest has a cover, set `out/images/cover.png` as the article cover (5:2).
+4. For each entry in `tables`, find its line `[Table N of M: insert a C-column × R-row table here ...]` in the editor, insert a table of that size with the editor's table tool, and paste the cells from the code block under the line. Then delete the line and the block.
+5. If the manifest has a cover, set `out/images/cover.png` as the article cover (5:2).
 
 Do not post to X, drive the X editor with a browser, or invent a shorter upload path than the editor allows.
 

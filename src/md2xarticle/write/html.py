@@ -23,7 +23,7 @@ from typing import Any, Callable, Iterator
 from markdown_it import MarkdownIt
 from markdown_it.tree import SyntaxTreeNode
 
-from md2xarticle.model import Document
+from md2xarticle.model import Document, TableBlock
 from md2xarticle.shape.comments import strip_html_comments
 from md2xarticle.shape.headings import (
     KIND_HEADING,
@@ -36,6 +36,7 @@ from md2xarticle.shape.headings import (
     format_outline,
     restructure,
 )
+from md2xarticle.shape.tables import format_table_marker, table_markdown
 from md2xarticle.write.base import ArticleWriter
 
 ARTICLE_FILE = "article.html"
@@ -48,6 +49,13 @@ FLATTEN = "flatten"
 NESTED_LIST_CHOICES = (FLATTEN, NEST)
 SUB_ITEM_PREFIX = "\u2013 "  # en dash, once per nesting level
 
+# Tables: "placeholder" writes an instruction line and the table as Markdown in
+# one code block, for the human to insert with X's own table tool; "html" writes
+# a real <table>.
+PLACEHOLDER = "placeholder"
+HTML = "html"
+TABLE_CHOICES = (PLACEHOLDER, HTML)
+
 # Same shape as the parser's front matter block; the body starts after it.
 _FRONT_MATTER = re.compile(r"\A---[ \t]*\n(.*?\n)(?:---|\.\.\.)[ \t]*(?:\n|\Z)", re.DOTALL)
 _EMPTY_DOCUMENT = Document(title=None, subtitle=None, blocks=(), headings=())
@@ -56,8 +64,13 @@ _EMPTY_DOCUMENT = Document(title=None, subtitle=None, blocks=(), headings=())
 @dataclass(frozen=True)
 class HtmlOptions:
     nested_lists: str = FLATTEN
+    tables: str = PLACEHOLDER
 
     def __post_init__(self) -> None:
+        if self.tables not in TABLE_CHOICES:
+            raise ValueError(
+                f"tables must be one of {', '.join(TABLE_CHOICES)}; got {self.tables!r}"
+            )
         if self.nested_lists not in NESTED_LIST_CHOICES:
             raise ValueError(
                 f"nested_lists must be one of {', '.join(NESTED_LIST_CHOICES)}; "
@@ -203,20 +216,35 @@ def _heading(node: SyntaxTreeNode, ctx: _Context) -> list[str]:
     return _heading_entry(ctx.next_heading(int(node.tag[1:])))
 
 
-def _list_item_body(item: SyntaxTreeNode, ctx: _Context, depth: int) -> tuple[str, list[str]]:
-    """(inline HTML for the item, extra lines: nested lists or other blocks)."""
+def _list_item_body(
+    item: SyntaxTreeNode, ctx: _Context, depth: int
+) -> tuple[str, list[tuple[bool, list[str]]]]:
+    """(inline HTML for the item, its block children in source order).
+
+    Each block child is ``(is_nested_list, lines)``. In flatten mode a nested list
+    becomes sibling <li>s that follow this item; any other block (blockquote, code
+    block, table, divider, image marker) stays inside this item's <li>, so a list
+    never has a non-<li> child.
+    """
     parts: list[str] = []
-    extra: list[str] = []
+    blocks: list[tuple[bool, list[str]]] = []
     for child in item.children:
         if child.type == "paragraph":
             text = ctx.inlines(child).strip()
             if text:
                 parts.append(text)
         elif child.type in ("bullet_list", "ordered_list"):
-            extra.extend(ctx.render_list(child, depth + 1))
+            blocks.append((True, ctx.render_list(child, depth + 1)))
         else:
-            extra.extend(ctx.block(child))
-    return "<br>".join(parts), extra
+            blocks.append((False, ctx.block(child)))
+    return "<br>".join(parts), blocks
+
+
+def _item_lines(text: str, inside: list[str]) -> list[str]:
+    """One <li>: on one line when it holds only its text, else opened, filled, closed."""
+    if not inside:
+        return [f"<li>{text}</li>"]
+    return [f"<li>{text}", *inside, "</li>"]
 
 
 def _sub_item_prefix(node: SyntaxTreeNode, depth: int, number: int) -> str:
@@ -233,14 +261,14 @@ def _list(node: SyntaxTreeNode, ctx: _Context, depth: int = 0) -> list[str]:
     start = node.attrs.get("start")
     first = int(start) if start is not None else 1
     for number, item in enumerate(node.children, first):
-        text, extra = _list_item_body(item, ctx, depth)
+        text, blocks = _list_item_body(item, ctx, depth)
         if ctx.options.nested_lists == FLATTEN:
-            items.append(f"<li>{_sub_item_prefix(node, depth, number)}{text}</li>")
-            items.extend(extra)
-        elif extra:
-            items.extend([f"<li>{text}", *extra, "</li>"])
+            inside = [line for is_list, lines in blocks if not is_list for line in lines]
+            sub_items = [line for is_list, lines in blocks if is_list for line in lines]
+            items.extend(_item_lines(_sub_item_prefix(node, depth, number) + text, inside))
+            items.extend(sub_items)
         else:
-            items.append(f"<li>{text}</li>")
+            items.extend(_item_lines(text, [line for _, lines in blocks for line in lines]))
     if ctx.options.nested_lists == FLATTEN and depth > 0:
         return items
     if node.type == "ordered_list":
@@ -280,6 +308,10 @@ def _hr(node: SyntaxTreeNode, ctx: _Context) -> list[str]:
 
 
 def _table(node: SyntaxTreeNode, ctx: _Context) -> list[str]:
+    if ctx.options.tables == PLACEHOLDER:
+        table = ctx.next_table()
+        marker = format_table_marker(table, len(ctx.document.tables))
+        return [_marker(marker), *_code(table_markdown(table))]
     lines = ["<table>"]
     for section in node.children:  # thead, tbody
         lines.append(f"<{section.type}>")
@@ -325,6 +357,7 @@ class _Context:
     _entries: Iterator[OutlineEntry] = field(init=False)
     _title_skipped: bool = field(init=False, default=False)
     _markers: int = field(init=False, default=0)
+    _tables: int = field(init=False, default=0)
 
     def __post_init__(self) -> None:
         self._entries = iter(self.outline.entries)
@@ -345,6 +378,14 @@ class _Context:
             if getattr(ref, "order", None) == self._markers and getattr(ref, "marker", None):
                 return str(ref.marker)
         return image_marker(self.document, self._markers)
+
+    def next_table(self) -> TableBlock:
+        # Mirrors the parser: tables are numbered in reading order.
+        tables = getattr(self.document, "tables", ())
+        if self._tables >= len(tables):
+            raise ValueError("Markdown tables do not match the parsed document")
+        self._tables += 1
+        return tables[self._tables - 1]
 
     def inlines(self, node: SyntaxTreeNode) -> str:
         out = []

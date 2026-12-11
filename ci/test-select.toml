@@ -1,4 +1,4 @@
-# Path map for tests.yml. A file that matches no rule runs no
+# Path map for ci.yml. A file that matches no rule runs no
 # path-selected package, actionlint, or offline job, and does not
 # fail for being unlisted (docs, LICENSE, changelog). The pytest
 # job always starts; rco tests chooses the subset (or none).
@@ -16,8 +16,7 @@ paths = [
   "rco.toml",
   "pins/**",
   "ci/**",
-  ".github/workflows/tests.yml",
-  ".github/workflows/ci_gate.yml",
+  ".github/workflows/ci.yml",
 ]
 jobs = ["pytest"]
 

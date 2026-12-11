@@ -18,7 +18,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The whole ci.yml at this ref first: on a v* tag the gate plans the full
+  # suites (ci/gate.toml tag list) and the shared pack jobs; ci_gate must be
+  # green before anything is built for PyPI.
+  ci:
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      issues: read
+      pull-requests: read
+      statuses: read
+      security-events: write
+    uses: ./.github/workflows/ci.yml
+    with:
+      pack_artifact: ci-dist
+
   build:
+    needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -107,9 +124,19 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  # no pypi publish without a validator pass at this code: a pass on the tag
+  # sha, or on an ancestor when only changelog files and release version
+  # swaps changed (si4ai/.github docs/release-pass-gate.md).
+  pass_gate:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+      statuses: read
+    uses: si4ai/.github/.github/workflows/release_pass_gate.yml@92291b00d9532fd0103084151b1715ae77e0f0ca
+
   publish_pypi:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, pass_gate]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:

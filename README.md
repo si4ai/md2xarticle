@@ -4,6 +4,8 @@ Markdown in, X Article out. One command turns a Markdown file, Mermaid diagrams 
 
 **Status:** The full conversion (`md2xarticle ARTICLE.md`) is implemented: one run writes `article.html`, `outline.txt`, the images, and `manifest.json`. So are `diagrams`, `outline`, and `check`. This README is the v0 design for whoever builds it, human or bot.
 
+Bugs and requests: https://github.com/si4ai/md2xarticle/issues
+
 ### If you are an agent
 
 Run `md2xarticle article.md -o out/ --json`.
@@ -62,7 +64,8 @@ Python 3.11 to 3.13. Platforms: Windows, WSL, Linux, and macOS, on Intel and ARM
 |---|---|
 | Plain Markdown, `#` and `##` only | Headings map 1:1 to Heading and Subheading; no images; `manifest.json` has an empty image list; exit 0. |
 | Deep headings (`###` to `######`) | Restructured per [Headings](#headings); `outline.txt` shows the result; no heading level beyond Subheading reaches the HTML. |
-| Tables and fenced code | Stay as real `<table>` and `<pre><code>` markup, never images. |
+| Fenced code | Stays as real `<pre><code>` markup, never an image. |
+| Tables | Become a [placeholder](#tables): an instruction line with the column and row counts, then the table as Markdown in one `<pre><code>` block. No `<table>` markup. |
 | Mermaid blocks | Each becomes a themed PNG centered on a 16:9 canvas, a numbered marker in the HTML, and a manifest entry. |
 | Invalid Mermaid block | That diagram fails with its line number and the exact command to retry it alone; the rest of the article still renders; exit 1. |
 | `--cover` | Adds `images/cover.png` at 5:2. |
@@ -90,7 +93,7 @@ flowchart LR
 These are the facts the design is built around. Anything not listed here is unknown until the Phase 0 paste test measures it.
 
 - **Three text levels:** Heading, Subheading, Body.
-- **Tables and code blocks** are supported natively. They must reach the editor as real markup.
+- **Tables and code blocks** are supported natively, through X's own table tool and code block. A code block reaches the editor as real markup. A table is inserted in the editor by hand, so the tool writes a [placeholder](#tables) for it.
 - **Images cannot come through paste.** They are uploaded in the editor, one at a time.
 - **Cover image** is 5:2.
 - **Body images** are 16:9 for now. Other ratios may come later.
@@ -120,6 +123,15 @@ Otherwise the mapping is:
 The tool picks the mapping, writes it to `outline.txt`, and prints it, so a human or bot can check the structure before pasting. `--heading-map` overrides the choice.
 
 This restructuring is implemented; `md2xarticle outline ARTICLE.md` prints the result.
+
+### Tables
+
+X's editor has its own table tool, and a pasted `<table>` may not survive. So md2xarticle does not write `<table>`. At each table's place in `article.html` it writes two things:
+
+1. An instruction line, in its own paragraph: `[Table 1 of 2: insert a 3-column × 4-row table here (header row included), then paste the cells from the block below into it]`. The first number is columns and the second is rows. Rows count the header row.
+2. The table as a Markdown pipe table in one `<pre><code>` block, so it selects and copies as a unit.
+
+The human inserts a table of that size with the editor's table tool and pastes the cells in. `--json` and the text summary list each table (index, columns, rows, source line, nearest heading) as a checklist. Column alignment is dropped. The Markdown keeps inline formatting as written, and a literal pipe in a cell is escaped as `\|`. `HtmlOptions(tables="html")` still writes a real `<table>` for the paste test.
 
 ### Diagrams
 
@@ -291,7 +303,7 @@ src/md2xarticle/
   pipeline.py
   factory.py
   parse/        base.py  markdown_it.py
-  shape/        headings.py  markers.py  captions.py
+  shape/        headings.py  markers.py  captions.py  tables.py
   render/       base.py  mermaidx.py
   compose/      base.py  body.py  cover.py
   write/        base.py  html.py  manifest.py
@@ -329,7 +341,7 @@ The full conversion: HTML, outline, images, manifest.
 Sample output:
 
 ```
-md2xarticle 0.1.1  article.md -> out/
+md2xarticle 0.1.2  article.md -> out/
 
 Outline (X levels)
   H   Introduction
@@ -344,10 +356,14 @@ Images
   02  images/02.png  Request flow         (after "Each request goes through three steps:")
   cover  images/cover.png  5:2
 
+Tables (insert each in the X editor, then paste its cells)
+  01  3 columns × 4 rows (line 18, under "Results")
+
 Wrote out/article.html, out/outline.txt, out/manifest.json, 3 images in 2.4s
 
 Next: open out/article.html, copy all, paste into the X Article editor,
 then upload images in order at each [Image NN] marker.
+Then insert each table at its [Table N of M] line and paste the block below it.
 ```
 
 `--json` output:
@@ -361,6 +377,9 @@ then upload images in order at each [Image NN] marker.
   "manifest": "out/manifest.json",
   "images": 2,
   "cover": true,
+  "tables": [
+    {"index": 1, "columns": 3, "rows": 4, "source_line": 18, "nearest_heading": "Results"}
+  ],
   "failed": [],
   "warnings": [],
   "privacy_findings": [],
@@ -368,7 +387,7 @@ then upload images in order at each [Image NN] marker.
 }
 ```
 
-`images` counts the body images written; `cover` says whether `images/cover.png` was written. `failed` lists each diagram that did not render (`order`, `source_line`, `error`). `privacy_findings` is `[]` when `--check-privacy` is off. `notes` holds platform hints, such as the WSL paste note.
+`images` counts the body images written; `cover` says whether `images/cover.png` was written. `tables` lists each table by `index`, `columns`, `rows` (header row included), `source_line`, and `nearest_heading` (`null` when no heading is above it), in reading order; it is `[]` when there are none. `failed` lists each diagram that did not render (`order`, `source_line`, `error`). `privacy_findings` is `[]` when `--check-privacy` is off. `notes` holds platform hints, such as the WSL paste note.
 
 ### `md2xarticle diagrams ARTICLE.md [-o OUT] [--cover]`
 
@@ -466,7 +485,7 @@ This is an open-source repository. Nothing personal goes in it.
 - No personal information, real names, usernames, local paths, email addresses, or secrets anywhere: code, package, tests, fixtures, docs, examples, commit messages.
 - Fixtures are synthetic. Real articles are tested locally and never committed.
 - Example paths are generic: `article.md`, `out/`, `images/01.png`.
-- A hygiene check (`tools/hygiene.py`, the one scanner) runs in CI on every PR and push, over the tree, the commit messages, and the built wheel and sdist. It scans for email shapes, home-directory paths, secret shapes, typographic marks, byte-order marks, and a deny-list kept outside the repo (`MD2XARTICLE_HYGIENE_DENYLIST`). Typographic marks under `tests/snapshots/` are allowed, because those fixtures capture the HTML writer's typography. Its planted fixture (`--selftest`) and the pytest suite prove it fails visibly.
+- The hygiene check is the shared si4ai/.github scanner (`tools/check_hygiene.py` at the pinned sha): the `hygiene` job runs it strict on every PR and push over the tree and the commit range, and the shared `pack` job checks the built wheel and sdist. Repo words stay in `tools/hygiene_words.txt`; `ci/hygiene.toml` names the words file and the commit roles.
 - md2xarticle ships no font files. DejaVu Sans comes with mermaidx, under its own license. Any font bundled here later must have a license that allows redistribution, shipped beside it.
 
 ## Release
@@ -499,7 +518,8 @@ Phase 1 comes before the full pipeline on purpose: a real article is already dra
 
 Ask the owner. Do not guess.
 
-- **What X paste keeps.** Spacing, nested lists, links, blockquotes, inline code, tables, and code blocks are unmeasured until the Phase 0 paste test. The owner runs that test by pasting `tests/snapshots/paste_test.html` and `tests/snapshots/paste_test.nested.html` (both written from `tests/snapshots/paste_test.md`). The HTML writer's current markup, listed under Decided, follows public reports until then.
+- **What X paste keeps.** Spacing, nested lists, links, blockquotes, inline code, tables, and code blocks are unmeasured until the Phase 0 paste test. The owner runs that test by pasting `tests/snapshots/paste_test.html` and `tests/snapshots/paste_test.nested.html` (both written from `tests/snapshots/paste_test.md`). The HTML writer's current markup, listed under Decided, follows public reports until then. Tables are now a placeholder, so the table row of that test only matters for `HtmlOptions(tables="html")`.
+- **A `--tables html` flag.** Whether to expose the real `<table>` output on the command line, once the paste test shows whether it survives. Until then the choice is a library option only, like `nested_lists`.
 - **The owner's manual edits.** The list of hand edits made in the X editor on the real article. Each one becomes an acceptance test.
 - **Image placement.** How close to one-step placement X allows. Markers plus manifest is the baseline; anything better depends on what the editor permits without browser automation.
 - **`--watch` mode.** Wanted or not.
@@ -516,12 +536,20 @@ Decided:
   - Paragraphs: one `<p>` per paragraph, with no empty paragraphs for spacing. A soft line break becomes a space and a hard break becomes `<br>`.
   - Inline: `<strong>`, `<em>`, `<s>`, `<a href>` (titles dropped), and `<code>`.
   - Lists: `<ul>` and `<ol>` (with `start` when it is not 1), always tight, so there is no `<p>` inside `<li>`. Nested lists are flattened by default into the top-level list, with an en dash per level and the number kept for ordered sub-items, because public reports say X drops nested items. `HtmlOptions(nested_lists="nest")` keeps real nesting.
+  - Blocks inside a list item (issue #34). In flatten mode, only nested lists are lifted out as sibling `<li>` elements. Any other block in a list item (a blockquote, a code block, a table, a divider, an image marker) stays inside that item's `<li>`, so an `<ol>` or `<ul>` holds only `<li>` children and the list is not split or renumbered when an editor imports it. Nest mode is unchanged: every block child stays inside its `<li>`, in source order. When a flattened sub-list comes before such a block in the source, flatten mode still shows the block inside the item's `<li>`, ahead of the flattened sub-items, because those sub-items are emitted after the item.
   - Quotes: `<blockquote>` with `<p>` inside.
   - Code blocks: `<pre><code>`, with the language tag dropped because X has no highlighting.
-  - Tables: `<table>` with `<thead>`/`<tbody>`, `<th>` and `<td>`, and alignment dropped.
+  - Tables: a placeholder, not `<table>` (see the next item). `HtmlOptions(tables="html")` keeps the old markup: `<table>` with `<thead>`/`<tbody>`, `<th>` and `<td>`, and alignment dropped.
   - Divider: `<hr>`.
   - Images: each Mermaid block becomes its marker as its own `<p>`, taken from the document's image reference when one exists and `[Image NN]` otherwise. A Markdown image becomes the text `[Image: alt]`.
   - Raw HTML in the source is escaped and shown as text. HTML comments (`<!-- ... -->`) are notes for the author and are dropped, block or inline.
+- **Table placeholders** (issue 35; the owner asked for them in place of `<table>`). Each table becomes an instruction paragraph plus its contents in one block; see [Tables](#tables).
+  - The cell format is Markdown pipe text, as the owner asked, not tab-separated. What X's table grid accepts on paste is unmeasured, so tab-separated stays an option if the paste test favors it.
+  - The header row counts toward rows: a table with a header and two body rows is `N-column × 3-row`, because X's inserted grid has the header as its first row. The line says "header row included" so the count cannot be misread. Columns always come first and carry the word "column".
+  - The block is `<pre><code>`, the same markup as any code block: monospace, whitespace kept, selectable as one unit, and a block type X supports. It is rebuilt from the parsed cells, so inline formatting stays as written, a literal pipe is re-escaped, and each row has the header's column count.
+  - The divider row is plain `---`; alignment markers are dropped.
+  - The parser (`MarkdownParser`) finds the tables, so `Document.tables` carries `TableBlock`s (cells, source line, nearest heading) and the writer and `--json` read one list. A table before a Mermaid block is no longer taken as that block's `anchor_text`.
+  - `--json` gets a `tables` list; `manifest.json` is unchanged. The placeholder is the default, with no flag, since the owner wants it instead of `<table>`; a table nested in a list item or quote is a placeholder too.
 - **Caption source rules.** Captions are taken in this order: a Mermaid `title` (front matter in the diagram source, a `title` line, or a `pie title`), then a `%% caption:` comment in the block, then the text of an immediately following `*Figure: ...*` line (also `**Figure: ...**`, `_Figure: ..._`, `Figure: ...`, and `![Figure: ...](...)`), then an immediately following paragraph that is one italic run (`*...*` or `_..._`, one line; a paragraph with only some italic words, or bold, does not count), then the nearest preceding heading. If none of those are present, the caption is `Diagram NN` (padded like the image number) so every marker has a label. A diagram with no explicit caption still gets one.
 - **Markers and manifest.** Each written body image gets a marker `[Image NN: caption]` and a `manifest.json` entry with `order`, `file`, `marker`, `caption`, `anchor_text`, and `source_line`. `anchor_text` is the paragraph immediately before the diagram, or `null` when the previous block is not a paragraph. `source` is the article file name, not a path. `cover` is `images/cover.png` or `null`. Image numbers are zero-padded to at least two digits, matching `images/NN.png`. The manifest lists only images that were written (a failed render is omitted). `diagrams` writes `manifest.json`, and `--json` includes a `manifest` path.
 - **Nested diagrams.** A Mermaid fence inside a list item or blockquote is a diagram like any other and keeps its place in reading order. It takes no `anchor_text` and no `Figure:` caption from the text around it; its caption comes from its own `title` or `%% caption:`, then the nearest heading.
@@ -537,7 +565,8 @@ Decided:
   - Exit 1 for a failed diagram, privacy findings, or a heading fallback. A heading fallback prints a warning and `try:   md2xarticle ARTICLE.md --heading-map flat`. A failed diagram keeps the retry line from the [Output contract](#output-contract): `md2xarticle diagrams ARTICLE.md --only N --verbose`. Usage and internal errors name the full conversion in their `try:` line.
   - `--json` has the README keys plus `outline`, `failed`, and `notes`; see the sample under [Planned commands](#planned-commands). The text summary counts the cover in its image total and cuts a long `anchor_text` to 48 characters.
   - `--open` opens the output folder through `Platform.open_result` after writing.
-- **Contract reports (rco).** `.github/workflows/rco.yml`, written by `rco init` from repo-context-optimizer 0.2.1 (the workflow pins that version), adds one report-only `rco` job (Ubuntu, Python 3.12). On a pull request its job summary shows `rco diff`, `rco tests` and `rco merge-check`; on a push to `main` it runs `rco map --preload`. It is not a required check and nothing runs at pre-commit. `rco.toml` keeps every default.
+- **Validator gate.** The `validator_pass` job in `ci.yml` calls the shared si4ai/.github validator workflow at a full commit sha, and `ci_gate` judges it. On a pull request or merge group onto `main` its `validator_pass` job checks for the validator desk's `validator` success status: the merge queue passes only when every pull request in the entry has one, and a pull request only reports. Onto any other base the job is skipped. No ruleset requires it yet.
+- **Contract reports (rco).** The `rco` job in `.github/workflows/ci.yml`, written by `rco init` from repo-context-optimizer 0.2.2 (the job pins that version) and later moved into `ci.yml`, is one report-only job (Ubuntu, Python 3.12). On a pull request its job summary shows `rco diff`, `rco tests` and `rco merge-check`; on a push to `main` it runs `rco map --preload`. It is not a required check and nothing runs at pre-commit. `rco.toml` keeps every default.
 
 Proposed in this draft but not yet approved by the owner. Confirm or cut each one:
 
@@ -554,8 +583,8 @@ Proposed in this draft but not yet approved by the owner. Confirm or cut each on
 - **Small, verifiable PRs.** One concern per PR, each with a done-when that a test or check confirms.
 - **Do not re-run flaky tests until they pass. Fix them.** A flaky image diff usually means a nondeterministic renderer, font, or Pillow setting.
 - **Keep the interfaces honest.** A new subclass passes its base class's contract suite. `Pipeline` never imports a concrete class.
-- **Hygiene first.** Run the hygiene check before every push. Synthetic fixtures only. Once per checkout, turn on the repo hooks with `git config core.hooksPath .githooks`. `pre-commit` runs `tools/hygiene.py --staged` on staged blobs.
-- **Contracts before code.** Install the repo-context-optimizer version that `.github/workflows/rco.yml` pins, in a separate environment on the Python version that workflow uses (rco needs a newer Python than this package's floor). Then run `rco map --for FILES` before editing those files and `rco diff $(git merge-base origin/main HEAD) HEAD` before pushing. Both are advisory.
+- **Hygiene first.** Run the hygiene check before every push. Synthetic fixtures only. Once per checkout, turn on the repo hooks with `git config core.hooksPath .githooks`. `pre-commit` is the shared hook shim: it fetches si4ai/.github at the workflows' pin into `.git/si4ai-shared/` and runs its hygiene scan on staged blobs.
+- **Contracts before code.** Install the repo-context-optimizer version that the `rco` job in `.github/workflows/ci.yml` pins, in a separate environment on the Python version that job uses (rco needs a newer Python than this package's floor). Then run `rco map --for FILES` before editing those files and `rco diff $(git merge-base origin/main HEAD) HEAD` before pushing. Both are advisory.
 - **No network at run time.** If a feature needs the network, it is out of scope or opt-in by name, and the owner decides.
 
 ## Prior art

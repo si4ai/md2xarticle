@@ -4,7 +4,7 @@ import re
 
 from markdown_it import MarkdownIt
 
-from md2xarticle.model import Document, Heading, MermaidBlock
+from md2xarticle.model import Document, Heading, MermaidBlock, TableBlock
 from md2xarticle.parse.base import MarkdownParser
 from md2xarticle.shape.captions import figure_caption
 from md2xarticle.shape.comments import strip_html_comments
@@ -146,6 +146,8 @@ def _mermaid_blocks(tokens, offset: int) -> tuple[MermaidBlock, ...]:
             i += 1  # a comment is dropped from the article, so it separates nothing
             continue
         if tok.nesting == 1:
+            if tok.type == "table_open" and depth == 0:
+                events.append(("other", None, None))  # a table is not an anchor paragraph
             depth += 1
         elif tok.nesting == -1:
             depth = max(0, depth - 1)
@@ -191,13 +193,43 @@ def _mermaid_blocks(tokens, offset: int) -> tuple[MermaidBlock, ...]:
     return tuple(blocks)
 
 
+def _tables(tokens, offset: int) -> tuple[TableBlock, ...]:
+    """Every table, in reading order, with its cells as Markdown source text."""
+    tables: list[TableBlock] = []
+    last_heading: str | None = None
+    rows: list[list[str]] | None = None
+    start = 0
+    for i, tok in enumerate(tokens):
+        if tok.type == "heading_open":
+            text = _heading_text(tokens[i + 1]) if i + 1 < len(tokens) else ""
+            last_heading = text or None
+        elif tok.type == "table_open":
+            rows = []
+            start = offset + (tok.map[0] if tok.map else 0) + 1
+        elif rows is not None and tok.type == "tr_open":
+            rows.append([])
+        elif rows is not None and tok.type == "inline" and rows:
+            rows[-1].append(" ".join(tok.content.split()))
+        elif tok.type == "table_close" and rows is not None:
+            tables.append(
+                TableBlock(
+                    index=len(tables) + 1,
+                    cells=tuple(tuple(r) for r in rows),
+                    line=start,
+                    nearest_heading=last_heading,
+                )
+            )
+            rows = None
+    return tuple(tables)
+
+
 class MarkdownItParser(MarkdownParser):
     """markdown-it-py (CommonMark). Front matter is read for ``title`` and ``subtitle``."""
 
     name = "markdown-it"
 
     def __init__(self) -> None:
-        self._md = MarkdownIt("commonmark")
+        self._md = MarkdownIt("commonmark").enable("table")
 
     def parse(self, text: str) -> Document:
         text = text.replace("\r\n", "\n").replace("\r", "\n")
@@ -210,4 +242,5 @@ class MarkdownItParser(MarkdownParser):
             subtitle=subtitle,
             blocks=_mermaid_blocks(tokens, offset),
             headings=_headings(tokens, offset),
+            tables=_tables(tokens, offset),
         )

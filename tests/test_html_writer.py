@@ -190,8 +190,8 @@ def test_code_block_drops_language_and_escapes():
     assert body("```js\nif (a < b) {}\n```\n") == ["<pre><code>if (a &lt; b) {}</code></pre>"]
 
 
-def test_table_without_alignment_styles():
-    lines = body("| a | b |\n|:--|--:|\n| 1 | **2** |\n")
+def test_html_table_without_alignment_styles():
+    lines = body("| a | b |\n|:--|--:|\n| 1 | **2** |\n", tables="html")
     assert lines == [
         "<table>", "<thead>", "<tr><th>a</th><th>b</th></tr>", "</thead>",
         "<tbody>", "<tr><td>1</td><td><strong>2</strong></td></tr>", "</tbody>", "</table>",

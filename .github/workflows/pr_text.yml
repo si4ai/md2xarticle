@@ -1,13 +1,14 @@
 # PR and issue text hygiene: calls the shared si4ai/.github pr_text
 # workflow. The edit history keeps every revision of a PR or issue body,
 # so text is scanned when it is posted or edited, plus a daily sweep.
+# Pull request text is scanned by the pr_text job in ci.yml, so the
+# needs-based ci_gate sees it; this file keeps issues, comments, the
+# daily sweep and manual runs.
 # The pin is a full commit sha of si4ai/.github; the shared workflow
 # checks its scripts out at that same sha.
 name: pr_text
 
 "on":
-  pull_request:
-    types: [opened, edited, synchronize, reopened]
   issues:
     types: [opened, edited]
   issue_comment:
@@ -29,4 +30,4 @@ jobs:
       contents: read
       issues: read
       pull-requests: read
-    uses: si4ai/.github/.github/workflows/pr_text.yml@62bfc74fbc4e782b1dd36671dc943fa30a16edfe
+    uses: si4ai/.github/.github/workflows/pr_text.yml@92291b00d9532fd0103084151b1715ae77e0f0ca
