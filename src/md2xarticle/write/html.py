@@ -23,7 +23,7 @@ from typing import Any, Callable, Iterator
 from markdown_it import MarkdownIt
 from markdown_it.tree import SyntaxTreeNode
 
-from md2xarticle.model import Document
+from md2xarticle.model import Document, TableBlock
 from md2xarticle.shape.comments import strip_html_comments
 from md2xarticle.shape.headings import (
     KIND_HEADING,
@@ -36,6 +36,7 @@ from md2xarticle.shape.headings import (
     format_outline,
     restructure,
 )
+from md2xarticle.shape.tables import format_table_marker, table_markdown
 from md2xarticle.write.base import ArticleWriter
 
 ARTICLE_FILE = "article.html"
@@ -48,6 +49,13 @@ FLATTEN = "flatten"
 NESTED_LIST_CHOICES = (FLATTEN, NEST)
 SUB_ITEM_PREFIX = "\u2013 "  # en dash, once per nesting level
 
+# Tables: "placeholder" writes an instruction line and the table as Markdown in
+# one code block, for the human to insert with X's own table tool; "html" writes
+# a real <table>.
+PLACEHOLDER = "placeholder"
+HTML = "html"
+TABLE_CHOICES = (PLACEHOLDER, HTML)
+
 # Same shape as the parser's front matter block; the body starts after it.
 _FRONT_MATTER = re.compile(r"\A---[ \t]*\n(.*?\n)(?:---|\.\.\.)[ \t]*(?:\n|\Z)", re.DOTALL)
 _EMPTY_DOCUMENT = Document(title=None, subtitle=None, blocks=(), headings=())
@@ -56,8 +64,13 @@ _EMPTY_DOCUMENT = Document(title=None, subtitle=None, blocks=(), headings=())
 @dataclass(frozen=True)
 class HtmlOptions:
     nested_lists: str = FLATTEN
+    tables: str = PLACEHOLDER
 
     def __post_init__(self) -> None:
+        if self.tables not in TABLE_CHOICES:
+            raise ValueError(
+                f"tables must be one of {', '.join(TABLE_CHOICES)}; got {self.tables!r}"
+            )
         if self.nested_lists not in NESTED_LIST_CHOICES:
             raise ValueError(
                 f"nested_lists must be one of {', '.join(NESTED_LIST_CHOICES)}; "
@@ -295,6 +308,10 @@ def _hr(node: SyntaxTreeNode, ctx: _Context) -> list[str]:
 
 
 def _table(node: SyntaxTreeNode, ctx: _Context) -> list[str]:
+    if ctx.options.tables == PLACEHOLDER:
+        table = ctx.next_table()
+        marker = format_table_marker(table, len(ctx.document.tables))
+        return [_marker(marker), *_code(table_markdown(table))]
     lines = ["<table>"]
     for section in node.children:  # thead, tbody
         lines.append(f"<{section.type}>")
@@ -340,6 +357,7 @@ class _Context:
     _entries: Iterator[OutlineEntry] = field(init=False)
     _title_skipped: bool = field(init=False, default=False)
     _markers: int = field(init=False, default=0)
+    _tables: int = field(init=False, default=0)
 
     def __post_init__(self) -> None:
         self._entries = iter(self.outline.entries)
@@ -360,6 +378,14 @@ class _Context:
             if getattr(ref, "order", None) == self._markers and getattr(ref, "marker", None):
                 return str(ref.marker)
         return image_marker(self.document, self._markers)
+
+    def next_table(self) -> TableBlock:
+        # Mirrors the parser: tables are numbered in reading order.
+        tables = getattr(self.document, "tables", ())
+        if self._tables >= len(tables):
+            raise ValueError("Markdown tables do not match the parsed document")
+        self._tables += 1
+        return tables[self._tables - 1]
 
     def inlines(self, node: SyntaxTreeNode) -> str:
         out = []
