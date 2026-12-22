@@ -41,8 +41,12 @@ def test_pull_request_into_a_release_branch_skips_windows_and_full():
     assert plan("pull_request", "release/0.3", "card/x") == ALWAYS | {"pr_text", "rco"}
 
 
-def test_pull_request_into_main_adds_windows():
-    assert plan("pull_request", "main", "card/x") == ALWAYS | {"pr_text", "rco", "pytest_windows", "package_windows", "pytest_macos", "package_macos", "validator_pass"}
+def test_pull_request_into_main_adds_the_validator_pass_but_no_os_jobs():
+    assert plan("pull_request", "main", "card/x") == ALWAYS | {"pr_text", "rco", "validator_pass"}
+
+
+def test_release_fold_into_main_adds_windows_and_macos():
+    assert plan("pull_request", "main", "release/0.1.4") == ALWAYS | {"pr_text", "rco", "pytest_windows", "package_windows", "pytest_macos", "package_macos", "pytest_full", "validator_pass"}
 
 
 def test_release_pull_request_into_main_adds_the_full_suite():
@@ -52,11 +56,11 @@ def test_release_pull_request_into_main_adds_the_full_suite():
 
 def test_queue_run_follows_its_base_branch():
     assert plan("merge_group", mq_base="refs/heads/release/0.3") == ALWAYS
-    assert plan("merge_group", mq_base="refs/heads/main") == ALWAYS | {"pytest_windows", "package_windows", "pytest_macos", "package_macos", "validator_pass"}
+    assert plan("merge_group", mq_base="refs/heads/main") == ALWAYS | {"validator_pass"}
 
 
 def test_push_to_main_and_dispatch():
-    assert plan("push") == ALWAYS | {"pytest_windows", "package_windows", "pytest_macos", "package_macos", "pytest_full", "rco"}
+    assert plan("push") == ALWAYS | {"pytest_full", "rco"}
     assert plan("workflow_dispatch") == ALWAYS | {"pytest_full"}
 
 
@@ -70,7 +74,7 @@ def test_ci_gate_needs_every_other_job_and_no_job_is_unplanned():
 
 
 def test_every_planned_job_is_in_the_config():
-    named = set(CFG["always"]) | set(CFG["into_main"]) | {CFG["fold"]["job"]}
+    named = set(CFG["always"]) | set(CFG["into_main"]) | set(CFG["fold"].get("jobs", ())) | ({CFG["fold"]["job"]} if "job" in CFG["fold"] else set())
     for jobs in CFG["event_jobs"].values():
         named |= set(jobs)
     assert named == set(JOBS) - {"select", "ci_gate"}
@@ -98,5 +102,6 @@ def test_judge_cases():
 
 
 def test_windows_check_names_are_unchanged():
-    assert "name: pytest (windows-latest, ${{ matrix.python }})" in CI
+    assert "name: pytest (windows-latest, 3.12)" in CI
+    assert "name: pytest (macos-latest, 3.12)" in CI
     assert "name: package (windows-latest, 3.11)" in CI

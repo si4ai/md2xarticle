@@ -52,7 +52,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: si4ai/.github
-          ref: 92291b00d9532fd0103084151b1715ae77e0f0ca
+          ref: 01a85e5f5415e6682930eecc1485723719c457df
           path: .si4ai-github
           persist-credentials: false
           sparse-checkout: tools
@@ -148,7 +148,7 @@ jobs:
     permissions:
       contents: read
       statuses: read
-    uses: si4ai/.github/.github/workflows/release_pass_gate.yml@92291b00d9532fd0103084151b1715ae77e0f0ca
+    uses: si4ai/.github/.github/workflows/release_pass_gate.yml@01a85e5f5415e6682930eecc1485723719c457df
 
   publish_pypi:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
