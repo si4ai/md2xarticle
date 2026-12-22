@@ -4,15 +4,16 @@
 # matrix names must report) and skip their own steps when the path map
 # selects nothing; see ci/test-select.toml. The rest are fixed rules.
 always = ["hygiene", "role_trailer_report", "pytest", "package", "actionlint", "offline", "hidden_code", "codeql", "pack"]
-into_main = ["pytest_windows", "package_windows", "pytest_macos", "package_macos", "validator_pass"]
+into_main = ["validator_pass"]
 event_jobs.pull_request = ["pr_text", "rco"]
-event_jobs.push = ["pytest_windows", "package_windows", "pytest_macos", "package_macos", "pytest_full", "rco"]
+event_jobs.push = ["pytest_full", "rco"]
 event_jobs.workflow_dispatch = ["pytest_full"]
 
 # a v* tag push (release.yml calls ci.yml): the full suites again
 tag = ["pytest_windows", "package_windows", "pytest_macos", "package_macos", "pytest_full"]
 
+# the release fold into main also runs Windows and macOS
 [fold]
-job = "pytest_full"
+jobs = ["pytest_full", "pytest_windows", "package_windows", "pytest_macos", "package_macos"]
 base = "main"
 head_prefix = "release/"
