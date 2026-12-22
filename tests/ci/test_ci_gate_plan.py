@@ -45,8 +45,8 @@ def test_pull_request_into_main_adds_the_validator_pass_but_no_os_jobs():
     assert plan("pull_request", "main", "card/x") == ALWAYS | {"pr_text", "rco", "validator_pass"}
 
 
-def test_release_fold_into_main_adds_windows_and_macos():
-    assert plan("pull_request", "main", "release/0.1.4") == ALWAYS | {"pr_text", "rco", "pytest_windows", "package_windows", "pytest_macos", "package_macos", "pytest_full", "validator_pass"}
+def test_release_fold_into_main_adds_windows_and_package_macos():
+    assert plan("pull_request", "main", "release/0.1.4") == ALWAYS | {"pr_text", "rco", "pytest_windows", "package_windows", "package_macos", "pytest_full", "validator_pass"}
 
 
 def test_release_pull_request_into_main_adds_the_full_suite():
@@ -77,11 +77,24 @@ def test_every_planned_job_is_in_the_config():
     named = set(CFG["always"]) | set(CFG["into_main"]) | set(CFG["fold"].get("jobs", ())) | ({CFG["fold"]["job"]} if "job" in CFG["fold"] else set())
     for jobs in CFG["event_jobs"].values():
         named |= set(jobs)
-    assert named == set(JOBS) - {"select", "ci_gate"}
+    named |= set(CFG.get("tag", []))
+    # pytest_macos stays in ci.yml, unplanned, until hosted macos runners are reliable.
+    assert named == set(JOBS) - {"select", "ci_gate", "pytest_macos"}
+
+
+def test_pytest_macos_is_not_planned_anywhere():
+    lists = [CFG.get(k, []) for k in ("always", "flagged", "into_main", "tag")]
+    lists += list(CFG.get("event_jobs", {}).values())
+    lists.append(CFG["fold"].get("jobs", [CFG["fold"].get("job")]))
+    for jobs in lists:
+        assert "pytest_macos" not in jobs
+    for ev in (("pull_request", "main", "card/x"), ("pull_request", "main", "release/0.1.4"),
+               ("merge_group",), ("push",), ("workflow_dispatch",)):
+        assert "pytest_macos" not in plan(*ev), ev
 
 
 def test_plan_gated_jobs_read_the_plan():
-    for name in ("pytest_windows", "package_windows", "pytest_macos", "package_macos", "pytest_full", "rco", "pr_text"):
+    for name in ("pytest_windows", "package_windows", "package_macos", "pytest_full", "rco", "pr_text"):
         job = "\n".join(JOBS[name])
         assert f"'{name}'" in job and "needs.select.outputs.plan" in job, name
 
