@@ -124,7 +124,7 @@ jobs:
       - name: Install
         run: python -m pip install --only-binary mermaidx,novasvg,quickjs-ng,Pillow -e ".[test]"
       - name: Fetch the rco tests pin outside the repo
-        # rco 0.2.4 is on PyPI, but requires Python >=3.12, and the pytest
+        # rco 0.3.7 is on PyPI, but requires Python >=3.12, and the pytest
         # matrix still includes 3.11. Clone the exact commit under RUNNER_TEMP
         # so hygiene does not scan it, and import it via PYTHONPATH.
         # Tags are mutable; pin the commit, not the tag.
@@ -133,7 +133,7 @@ jobs:
           set -euo pipefail
           dest="${RUNNER_TEMP}/rco-src"
           git clone --filter=blob:none --quiet https://github.com/si4ai/repo-context-optimizer.git "$dest"
-          git -C "$dest" -c advice.detachedHead=false checkout --quiet 07445ef242f94c2776c97f82e222a96043ea9672  # v0.2.4
+          git -C "$dest" -c advice.detachedHead=false checkout --quiet f1abdc4e5a6d46892194a1f94ed9559a2304ae3a  # v0.3.7
       - name: Run the tests rco tests selects
         env:
           PYTHONPATH: ${{ runner.temp }}/rco-src/src
@@ -241,7 +241,7 @@ jobs:
           set -euo pipefail
           dest="${RUNNER_TEMP}/rco-src"
           git clone --filter=blob:none --quiet https://github.com/si4ai/repo-context-optimizer.git "$dest"
-          git -C "$dest" -c advice.detachedHead=false checkout --quiet 07445ef242f94c2776c97f82e222a96043ea9672  # v0.2.4
+          git -C "$dest" -c advice.detachedHead=false checkout --quiet f1abdc4e5a6d46892194a1f94ed9559a2304ae3a  # v0.3.7
       - name: Run the tests rco tests selects
         env:
           PYTHONPATH: ${{ runner.temp }}/rco-src/src
@@ -300,7 +300,7 @@ jobs:
           set -euo pipefail
           dest="${RUNNER_TEMP}/rco-src"
           git clone --filter=blob:none --quiet https://github.com/si4ai/repo-context-optimizer.git "$dest"
-          git -C "$dest" -c advice.detachedHead=false checkout --quiet 07445ef242f94c2776c97f82e222a96043ea9672  # v0.2.4
+          git -C "$dest" -c advice.detachedHead=false checkout --quiet f1abdc4e5a6d46892194a1f94ed9559a2304ae3a  # v0.3.7
       - name: Run the tests rco tests selects
         env:
           PYTHONPATH: ${{ runner.temp }}/rco-src/src
@@ -601,7 +601,7 @@ jobs:
             rco-${{ github.ref_name }}-
             rco-main-
       - name: Install rco
-        run: pip install "repo-context-optimizer==0.2.4"
+        run: pip install "repo-context-optimizer==0.3.7"
       - name: Contract report
         if: github.event_name == 'pull_request'
         env:
