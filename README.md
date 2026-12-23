@@ -341,7 +341,7 @@ The full conversion: HTML, outline, images, manifest.
 Sample output:
 
 ```
-md2xarticle 0.1.3  article.md -> out/
+md2xarticle 0.2.0  article.md -> out/
 
 Outline (X levels)
   H   Introduction
