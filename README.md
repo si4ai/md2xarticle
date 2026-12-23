@@ -593,4 +593,6 @@ Browser tools and editor extensions already convert Markdown for X Articles, and
 
 ## License
 
-MIT, under the si4ai organization. See [LICENSE](LICENSE).
+Apache-2.0, under the si4ai organization. See [LICENSE](LICENSE).
+
+Licensed under the Apache License, Version 2.0 as of 0.2.0 to provide an explicit patent grant for smoother enterprise adoption. Earlier releases remain under the MIT License.

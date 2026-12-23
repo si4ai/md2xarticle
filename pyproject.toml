@@ -7,7 +7,7 @@ name = "md2xarticle"
 dynamic = ["version"]
 description = "Markdown in, X Article out: polished, centered diagram images and paste-ready articles."
 readme = "README.md"
-license = "MIT"
+license = "Apache-2.0"
 license-files = ["LICENSE"]
 # Pillow 13.0.0 ships wheels for 3.11 and later only, so 3.10 is out.
 requires-python = ">=3.11"
