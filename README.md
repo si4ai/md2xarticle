@@ -341,7 +341,7 @@ The full conversion: HTML, outline, images, manifest.
 Sample output:
 
 ```
-md2xarticle 0.1.3  article.md -> out/
+md2xarticle 0.2.0  article.md -> out/
 
 Outline (X levels)
   H   Introduction
@@ -566,7 +566,7 @@ Decided:
   - `--json` has the README keys plus `outline`, `failed`, and `notes`; see the sample under [Planned commands](#planned-commands). The text summary counts the cover in its image total and cuts a long `anchor_text` to 48 characters.
   - `--open` opens the output folder through `Platform.open_result` after writing.
 - **Validator gate.** The `validator_pass` job in `ci.yml` calls the shared si4ai/.github validator workflow at a full commit sha, and `ci_gate` judges it. On a pull request or merge group onto `main` its `validator_pass` job checks for the validator desk's `validator` success status: the merge queue passes only when every pull request in the entry has one, and a pull request only reports. Onto any other base the job is skipped. No ruleset requires it yet.
-- **Contract reports (rco).** The `rco` job in `.github/workflows/ci.yml`, written by `rco init` from repo-context-optimizer 0.2.4 (the job pins that version) and later moved into `ci.yml`, is one report-only job (Ubuntu, Python 3.12). On a pull request its job summary shows `rco diff`, `rco tests` and `rco merge-check`; on a push to `main` it runs `rco map --preload`. It is not a required check and nothing runs at pre-commit. `rco.toml` keeps every default.
+- **Contract reports (rco).** The `rco` job in `.github/workflows/ci.yml`, written by `rco init` from repo-context-optimizer 0.3.7 (the job pins that version) and later moved into `ci.yml`, is one report-only job (Ubuntu, Python 3.12). On a pull request its job summary shows `rco diff`, `rco tests` and `rco merge-check`; on a push to `main` it runs `rco map --preload`. It is not a required check and nothing runs at pre-commit. `rco.toml` keeps every default.
 
 Proposed in this draft but not yet approved by the owner. Confirm or cut each one:
 
@@ -593,4 +593,6 @@ Browser tools and editor extensions already convert Markdown for X Articles, and
 
 ## License
 
-MIT, under the si4ai organization. See [LICENSE](LICENSE).
+Apache-2.0, under the si4ai organization. See [LICENSE](LICENSE).
+
+Licensed under the Apache License, Version 2.0 as of 0.2.0 to provide an explicit patent grant for smoother enterprise adoption. Earlier releases remain under the MIT License.
