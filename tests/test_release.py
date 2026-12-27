@@ -1,66 +1,27 @@
-"""The release workflow's tag-vs-version check runs in a fresh interpreter."""
+"""The release workflow calls the shared release build and waits for the pass gate."""
 
 from __future__ import annotations
 
-import os
-import subprocess
-import sys
-import tarfile
-import textwrap
-import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE_YML = ROOT / ".github" / "workflows" / "release.yml"
+RELEASE_BUILD = "si4ai/.github/.github/workflows/release_build.yml@00f4315618851028ddf4c5562ea800741abc630e"
 
 
-def tag_check_script() -> str:
+def test_tag_matches_the_built_version_in_the_shared_release_build():
+    """the tag-vs-version check moved to the shared release_build.yml, which
+    compares the wheel METADATA version with the tag (version_check metadata,
+    the default). no ci.yml call reruns tests at the tag."""
     text = RELEASE_YML.read_text(encoding="utf-8")
-    start = text.index("python3 - <<'PY'\n") + len("python3 - <<'PY'\n")
-    end = text.index("\n          PY\n", start)
-    return textwrap.dedent(text[start:end])
-
-
-def write_dist(folder: Path, version: str) -> None:
-    dist = folder / "dist"
-    dist.mkdir()
-    metadata = (
-        "Metadata-Version: 2.1\n"
-        f"Name: md2xarticle\n"
-        f"Version: {version}\n"
-    )
-    wheel = dist / f"md2xarticle-{version}-py3-none-any.whl"
-    with zipfile.ZipFile(wheel, "w") as zf:
-        zf.writestr(f"md2xarticle-{version}.dist-info/METADATA", metadata)
-    with tarfile.open(dist / f"md2xarticle-{version}.tar.gz", "w:gz"):
-        pass
-
-
-def run_tag_check(folder: Path, tag: str) -> subprocess.CompletedProcess[str]:
-    env = os.environ.copy()
-    env["REF_NAME"] = tag
-    return subprocess.run(
-        [sys.executable, "-I", "-c", tag_check_script()],
-        cwd=folder,
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-    )
-
-
-def test_tag_check_accepts_matching_version(tmp_path):
-    write_dist(tmp_path, "1.2.3")
-    proc = run_tag_check(tmp_path, "v1.2.3")
-    assert proc.returncode == 0, proc.stderr
-    assert "tag v1.2.3 matches package version 1.2.3" in proc.stdout
-
-
-def test_tag_check_rejects_mismatched_version(tmp_path):
-    write_dist(tmp_path, "1.2.3")
-    proc = run_tag_check(tmp_path, "v9.9.9")
-    assert proc.returncode == 1
-    assert "tag v9.9.9 does not match the built package version 1.2.3" in proc.stderr
+    jobs = text.split("\njobs:\n", 1)[1]
+    build = jobs.split("\n  build:\n", 1)[1].split("\n  pass_gate:\n", 1)[0]
+    assert "uses: " + RELEASE_BUILD in build
+    assert "dist_name: md2xarticle" in build
+    assert "version_check:" not in build
+    assert "ci_check: rerun" not in build
+    assert "\n  ci:\n" not in jobs
+    assert "uses: ./.github/workflows/ci.yml" not in text
 
 
 def test_publish_waits_for_the_release_pass_gate():
