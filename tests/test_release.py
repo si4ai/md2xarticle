@@ -6,7 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE_YML = ROOT / ".github" / "workflows" / "release.yml"
-RELEASE_BUILD = "si4ai/.github/.github/workflows/release_build.yml@00f4315618851028ddf4c5562ea800741abc630e"
+RELEASE_BUILD = "si4ai/.github/.github/workflows/release_build.yml@ce36831669928f05c40cbd53e29bb8ef7e13d560"
 
 
 def test_tag_matches_the_built_version_in_the_shared_release_build():
