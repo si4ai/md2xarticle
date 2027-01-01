@@ -2,6 +2,12 @@ from __future__ import annotations
 
 import pytest
 
+
+@pytest.fixture(autouse=True)
+def _telemetry_off_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    """keep the suite from writing the default telemetry file."""
+    monkeypatch.setenv("AED_TELEMETRY_PATH", "off")
+
 from md2xarticle.theme import load_builtin
 from tests.helpers import FIXTURE_MD
 

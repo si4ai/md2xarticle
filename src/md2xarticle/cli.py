@@ -19,6 +19,7 @@ from md2xarticle.errors import UsageError, argparse_retry, print_error, usage_re
 from md2xarticle.pipeline import ConvertOptions, ConvertResult, DiagramsOptions, DiagramsResult
 from md2xarticle.privacy import Finding, findings_as_json, format_findings, scan_text
 from md2xarticle.theme import BUILTIN_THEMES, DEFAULT_THEME
+from md2xarticle.telemetry import recorded
 
 EXIT_OK, EXIT_FINDINGS, EXIT_USAGE, EXIT_INTERNAL = 0, 1, 2, 3
 COMMANDS = ("diagrams", "outline", "check")
@@ -436,6 +437,7 @@ def _is_convert(argv: list[str]) -> bool:
     return bool(argv) and argv[0] not in COMMANDS and argv[0] not in ("-h", "--help", "--version")
 
 
+@recorded(__version__)
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     convert = _is_convert(argv)
