@@ -24,11 +24,11 @@ def test_readme_and_docs_select_nothing():
 def test_src_change_selects_pytest_package_offline():
     rules, _jobs = load_map(MAP)
     chosen = select_jobs(["src/md2xarticle/__init__.py"], rules)
-    assert chosen == {"pytest", "package", "offline"}
+    assert chosen == {"pytest_py311", "pack", "dist_check", "offline"}
 
 
 def test_workflow_change_selects_actionlint():
     rules, _jobs = load_map(MAP)
     chosen = select_jobs([".github/workflows/pr_text.yml"], rules)
     assert "actionlint" in chosen
-    assert "pytest" not in chosen
+    assert "pytest_py311" in chosen
