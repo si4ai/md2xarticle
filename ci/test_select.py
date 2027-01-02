@@ -19,11 +19,13 @@ try:
 except ModuleNotFoundError:  # pragma: no cover - py3.11+ is required
     tomllib = None  # type: ignore
 
-# Path-selected jobs in ci.yml. hygiene and role_trailer stay
-# always-on in ci.yml: they still apply when only documentation changes.
+# Path-selected jobs in ci.yml. hygiene and hidden_code stay
+# always-on in ci-core.yml: they still apply when only documentation changes.
 KNOWN_JOBS = (
-    "pytest",
-    "package",
+    "pytest_py311",
+    "pytest_py313",
+    "pack",
+    "dist_check",
     "actionlint",
     "offline",
 )

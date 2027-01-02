@@ -1,6 +1,7 @@
-"""Contracts for the ci.yml wiring: tests, rco and the plan-driven jobs."""
+"""Contracts for the shared ci.yml, pr_text.yml and pytest-os.yml wiring."""
 
 from pathlib import Path
+import re
 import sys
 import tomllib
 
@@ -10,129 +11,103 @@ sys.path.insert(0, str(ROOT / "tests"))
 from test_readme_sync import split_jobs  # noqa: E402
 
 WORKFLOWS = ROOT / ".github" / "workflows"
-RCO_PIN = "f1abdc4e5a6d46892194a1f94ed9559a2304ae3a"
-REQUIRED = ("pytest", "package", "pytest_windows", "package_windows", "actionlint", "offline")
-
-
-def _jobs(name: str) -> dict[str, list[str]]:
-    return split_jobs((WORKFLOWS / name).read_text(encoding="utf-8"))
+SHARED = re.compile(
+    r"si4ai/\.github/\.github/workflows/[\w.-]+@([0-9a-f]{40})"
+    r"|repository: si4ai/\.github\n\s+ref: ([0-9a-f]{40})"
+)
 
 
 def _text(name: str) -> str:
     return (WORKFLOWS / name).read_text(encoding="utf-8")
 
 
-def _text_at(rel: str) -> str:
-    return (ROOT / rel).read_text(encoding="utf-8")
+def _jobs(name: str) -> dict[str, list[str]]:
+    return split_jobs(_text(name))
 
 
 def _job_text(jobs: dict[str, list[str]], name: str) -> str:
     return "\n".join(jobs[name])
 
 
-def test_rco_pin_is_installed_outside_the_repo():
-    """A checkout at .rco-src would put a foreign tree in the hygiene scan."""
-    text = _text("ci.yml")
-    assert "path: .rco-src" not in text
-    assert "PYTHONPATH: .rco-src" not in text
-    assert "0.3.7" in text
-    assert RCO_PIN in text
-    assert "RUNNER_TEMP" in text
-    assert 'pip install "repo-context-optimizer==0.3.7"' in text
+def _triggers(name: str) -> str:
+    return _text(name).split("\non:\n", 1)[1].split("\npermissions:", 1)[0]
 
 
-def test_anything_rco_maps_to_tests_turns_pytest_on():
-    """README, other workflow files, and tools/** can map to tests in rco.
-
-    The path map must not skip the pytest job for those paths: the job
-    always runs run_selected_tests.py and lets rco tests choose.
-    """
-    job = _job_text(_jobs("ci.yml"), "pytest")
-    assert "run_selected_tests.py" in job
-    assert "needs.select.outputs.pytest" not in job
-
-
-def test_pytest_full_runs_on_push_to_main():
-    job = _job_text(_jobs("ci.yml"), "pytest_full")
-    assert "'pytest_full'" in job and "needs.select.outputs.plan" in job
-    gate = tomllib.loads(_text_at("ci/gate.toml"))
-    assert "pytest_full" in gate["event_jobs"]["push"]
+def test_ci_calls_shared_core_and_release_uses_shared_build():
+    core = _job_text(_jobs("ci.yml"), "core")
+    assert re.search(r"uses: si4ai/\.github/\.github/workflows/ci-core\.yml@[0-9a-f]{40}", core)
+    assert "install_extra: test" in core
+    assert 'python_version: "3.11"' in core
+    assert "python_versions" in core and "3.11" in core and "3.13" in core
+    assert "3.10" not in core
+    # release.yml proves ci_gate already passed on the tag tree (release_build)
+    # and reruns no tests, so ci.yml needs no workflow_call.
+    release = _text("release.yml")
+    assert "si4ai/.github/.github/workflows/release_build.yml@" in release
+    assert "uses: ./.github/workflows/ci.yml" not in release
 
 
-def test_required_jobs_fail_when_select_fails():
-    """A skipped required check counts as passing, so these jobs must run
-    and fail when select itself failed."""
+def test_all_workflows_use_one_shared_pin():
+    pins = set()
+    for path in sorted(WORKFLOWS.glob("*.yml")):
+        for m in SHARED.finditer(path.read_text(encoding="utf-8")):
+            pins.add(m.group(1) or m.group(2))
+    assert len(pins) == 1, pins
+
+
+def test_pr_text_is_separate_from_code_ci():
+    ci = _triggers("ci.yml")
+    pr = _triggers("pr_text.yml")
+    assert "edited" not in ci
+    assert "  pull_request:" in pr and "edited" in pr
+    assert "  merge_group:" in pr
+    assert "si4ai/.github/.github/workflows/pr_text.yml@" in _text("pr_text.yml")
+    assert "pr_text.yml@" not in _text("ci.yml")
+
+
+def test_daily_os_check_is_nonblocking_and_covers_supported_python():
+    assert not (WORKFLOWS / "macos-check.yml").exists()
+    triggers = _triggers("pytest-os.yml")
+    assert "  schedule:" in triggers and "  workflow_dispatch:" in triggers
+    assert not re.search(r"^  (push|pull_request|merge_group|workflow_call):", triggers, re.M)
+    job = _job_text(_jobs("pytest-os.yml"), "pytest_os")
+    assert "si4ai/.github/.github/workflows/pytest_os.yml@" in job
+    assert "daily_os_check: true" in job
+    for os_name in ("macos", "linux_arm64"):
+        line = next(ln for ln in job.splitlines() if ln.strip().startswith("run_" + os_name + ":"))
+        assert "github.event_name == 'schedule'" in line
+    assert '["3.11", "3.12", "3.13"]' in job
+    assert "pytest_os" not in _job_text(_jobs("ci.yml"), "ci_gate")
+
+
+def test_blocking_ci_has_no_macos():
+    for name, lines in _jobs("ci.yml").items():
+        assert "macos" not in name.lower(), name
+        assert not any("macos-" in line for line in lines if "runs-on:" in line), name
+
+
+def test_custom_jobs_wait_for_pre_ci_and_follow_the_plan():
     jobs = _jobs("ci.yml")
-    for name in REQUIRED:
+    for name in set(jobs) - {"core", "ci_gate"}:
         job = _job_text(jobs, name)
-        # The job starts even if select failed.
-        assert "needs.select.result == 'success'" not in job
-        assert "always()" in job and "!cancelled()" in job
-        assert "needs.select.result != 'success'" in job
-        assert "exit 1" in job
+        assert "needs: core" in job, name
+        assert "needs.core.outputs.pre_ci_ok == 'true'" in job, name
+        assert "needs.core.outputs.plan" in job and "'" + name + "'" in job, name
+    gate = _job_text(jobs, "ci_gate")
+    assert "needs.core.outputs.core_ok" in gate
+    assert "gate_plan.py judge --caller" in gate
 
 
-def test_merge_group_uses_base_sha():
-    text = _text("ci.yml")
-    assert "github.event.merge_group.base.sha" not in text
-    assert "github.event.merge_group.base_sha" in text
+def test_windows_distribution_check_runs_only_on_folds_and_tags():
+    gate = tomllib.loads((ROOT / "ci" / "gate.toml").read_text(encoding="utf-8"))
+    assert "dist_check_windows" in gate["fold"]["jobs"]
+    assert "dist_check_windows" in gate["tag"]
+    for key in ("always", "flagged", "into_main"):
+        assert "dist_check_windows" not in gate[key]
 
 
-def _repo_checkouts(job: str) -> list[str]:
-    """Raw blocks for actions/checkout of this repo (no repository: key)."""
-    blocks: list[str] = []
-    current: list[str] | None = None
-    for ln in job.splitlines():
-        stripped = ln.strip()
-        if "uses: actions/checkout@" in stripped:
-            if current is not None:
-                blocks.append("\n".join(current))
-            current = [ln]
-            continue
-        if current is not None:
-            # next step or job key at the same indent as the uses list item
-            if stripped.startswith("- ") and "uses: actions/checkout@" not in stripped:
-                blocks.append("\n".join(current))
-                current = None
-            else:
-                current.append(ln)
-    if current is not None:
-        blocks.append("\n".join(current))
-    return [b for b in blocks if "repository:" not in b]
-
-
-def test_checkouts_that_feed_rco_tests_fetch_full_history():
-    """A shallow clone has no base SHA, so rco tests errors and every PR
-    falls back to the full suite."""
-    jobs = {
-        "ci.yml pytest": _job_text(_jobs("ci.yml"), "pytest"),
-        "ci.yml pytest_windows": _job_text(_jobs("ci.yml"), "pytest_windows"),
-        "ci.yml rco": _job_text(_jobs("ci.yml"), "rco"),
-    }
-    found = 0
-    for name, job in jobs.items():
-        assert "run_selected_tests.py" in job or "rco tests" in job, name
-        checkouts = _repo_checkouts(job)
-        assert checkouts, f"{name} has no checkout of this repo"
-        for block in checkouts:
-            assert "fetch-depth: 0" in block, f"{name} checkout is shallow:\n{block}"
-            found += 1
-    assert found >= 2
-
-
-def test_windows_jobs_run_only_when_base_is_main():
-    """Windows is a block on merges into main, and is skipped on release/**."""
-    linux = _job_text(_jobs("ci.yml"), "pytest")
-    assert "windows-latest" not in linux
-    assert "ubuntu-latest" in linux
-    pkg = _job_text(_jobs("ci.yml"), "package")
-    assert "windows-latest" not in pkg
-    for name, title in (
-        ("pytest_windows", "pytest (windows-latest"),
-        ("package_windows", "package (windows-latest, 3.11)"),
-    ):
-        job = _job_text(_jobs("ci.yml"), name)
-        assert title in job
-        assert f"'{name}'" in job and "needs.select.outputs.plan" in job
-        assert "runs-on: windows-latest" in job
-
+def test_rco_pin_is_preserved():
+    job = _job_text(_jobs("ci.yml"), "rco")
+    assert 'pip install "repo-context-optimizer==0.3.7"' in job
+    assert "fetch-depth: 0" in job
+    assert "path: .rco-src" not in job
