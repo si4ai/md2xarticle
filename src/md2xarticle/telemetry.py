@@ -50,6 +50,10 @@ class _Counter:
         try:
             encoding = getattr(self._stream, "encoding", None) or "utf-8"
             errors = getattr(self._stream, "errors", None) or "strict"
+            # a windows text stream writes "\r\n" for each "\n", so count
+            # the bytes actually written (pipes and consoles alike).
+            if os.name == "nt" and hasattr(self._stream, "encoding"):
+                value = value.replace("\n", "\r\n")
             self.count += len(value.encode(encoding, errors))
         except:
             self.captured = False
