@@ -1,12 +1,5 @@
-# Path map for ci.yml. A file that matches no rule runs no
-# path-selected package, actionlint, or offline job, and does not
-# fail for being unlisted (docs, LICENSE, changelog). The pytest
-# job always starts; rco tests chooses the subset (or none).
-#
-# Schema:
-#   [[rule]]
-#   paths = ["repo-relative glob", ...]
-#   jobs  = ["job", ...]
+# Path map for ci.yml, read by the shared si4ai/.github tools/gate_plan.py.
+# A changed file selects the union of the jobs of every [[rule]] it matches.
 
 [[rule]]
 paths = [
@@ -16,9 +9,23 @@ paths = [
   "rco.toml",
   "pins/**",
   "ci/**",
-  ".github/workflows/ci.yml",
+  ".github/workflows/**",
 ]
-jobs = ["pytest"]
+jobs = ["pytest_py311"]
+
+[[rule]]
+paths = [
+  "pyproject.toml",
+  "setup.py",
+  "setup.cfg",
+  "requirements*.txt",
+  "requirements/*.txt",
+  "poetry.lock",
+  "uv.lock",
+  "pdm.lock",
+  "tools/ci-lock/*",
+]
+jobs = ["pytest_py313"]
 
 [[rule]]
 paths = [
@@ -27,7 +34,7 @@ paths = [
   "LICENSE",
   "tests/dist_check.py",
 ]
-jobs = ["package"]
+jobs = ["pack", "dist_check"]
 
 [[rule]]
 paths = [
@@ -44,3 +51,12 @@ paths = [
   "pyproject.toml",
 ]
 jobs = ["offline"]
+
+# CI configuration changes run the workflow contract tests on linux.
+[[rule]]
+paths = ["ci/**"]
+jobs = ["actionlint"]
+
+[code_buckets]
+paths = ["src/**", "pyproject.toml", "tools/ci-lock/**", "ci/**", ".github/workflows/**"]
+fallback_job = "pytest_py311"

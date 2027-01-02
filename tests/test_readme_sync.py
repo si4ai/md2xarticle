@@ -7,6 +7,7 @@ each one fails on drifted text without touching the real files.
 
 from __future__ import annotations
 
+import json
 import re
 import textwrap
 from dataclasses import dataclass, field
@@ -235,6 +236,27 @@ def job_pythons(job: list[str]) -> JobPythons:
     return out
 
 
+def _shared_python_versions(text: str) -> list[list[str]]:
+    """Python matrices passed to the shared daily OS workflow."""
+    daily = False
+    found: list[list[str]] = []
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        if "si4ai/.github/.github/workflows/pytest_os.yml@" in line:
+            daily = True
+    if not daily:
+        return found
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        for m in re.finditer(r"""\[\s*"3\.\d+"(?:\s*,\s*"3\.\d+")*\s*\]""", line):
+            values = json.loads(m.group(0))
+            if values not in found:
+                found.append(values)
+    return found
+
+
 def workflow_problems(workflows: dict[str, str], project: dict) -> list[str]:
     """Per job: every Python a job uses is supported, a job whose Python comes
     from its matrix covers the whole range, and every reference resolves.
@@ -257,6 +279,19 @@ def workflow_problems(workflows: dict[str, str], project: dict) -> list[str]:
                     problems.append(f"{where}: Python matrix misses {sorted(missing, key=_ver)}")
                 else:
                     full += 1
+    # The thin caller delegates Python matrices to the shared workflows.
+    # The daily OS workflow receives its matrix as a JSON array.
+    for wf, text in sorted(workflows.items()):
+        for entry in _shared_python_versions(text):
+            where = f"{wf} python_versions"
+            for v in entry:
+                if v not in ok:
+                    problems.append(f"{where}: Python {v} is outside the supported {ok[0]} to {ok[-1]}")
+            missing = set(ok) - set(entry)
+            if missing:
+                problems.append(f"{where}: Python matrix misses {sorted(missing, key=_ver)}")
+            else:
+                full += 1
     if not full:
         problems.append(f"no job's Python matrix covers the supported range {ok}")
     return problems
@@ -284,9 +319,9 @@ def test_every_workflow_matches_supported_range():
 
 
 def test_reader_sees_the_real_tests_matrix():
-    """Guards the reader itself: if it stopped seeing ci.yml's matrix, the check above would be hollow."""
-    jobs = split_jobs((WORKFLOWS / "ci.yml").read_text(encoding="utf-8"))
-    assert job_pythons(jobs["pytest"]).matrix == set(supported(_project()))
+    """Guards the reader itself: if it stopped seeing the shared matrix, the check above would be hollow."""
+    text = (WORKFLOWS / "pytest-os.yml").read_text(encoding="utf-8")
+    assert _shared_python_versions(text) == [supported(_project())]
 
 
 # Negative checks run on synthetic text only, so another file in the repo
